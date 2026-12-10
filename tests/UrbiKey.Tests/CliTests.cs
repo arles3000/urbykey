@@ -237,6 +237,27 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Recovery_code_opens_once_without_phone()
+    {
+        CreateVaultWithTotp();
+        var codes = RecoveryCodes.Generate();
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            s.Data.RecoveryCodeHashes = [.. codes.Select(RecoveryCodes.Hash)];
+            s.Save();
+        }
+
+        var (exit, output) = Run("get correo --show", Master, codes[0]);
+        Assert.Equal(0, exit);
+        Assert.Contains("Te quedan 7", output);
+        Assert.Contains("MiSecreto#1", output);
+
+        var (againExit, againOut) = Run("get correo --show", Master, codes[0], codes[0], codes[0]);
+        Assert.Equal(2, againExit);
+        Assert.DoesNotContain("MiSecreto#1", againOut);
+    }
+
+    [Fact]
     public void Version_shows_in_banner_and_command()
     {
         var (_, output) = Run("version");

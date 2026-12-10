@@ -139,6 +139,7 @@ public sealed class Interactive(AppConfig config)
         {
             Clear();
             Banner();
+            Console.WriteLine($"Bóveda: {config.VaultPath}\n");
             Console.WriteLine("Hola de nuevo. Para abrir tu bóveda:");
             if (config.KeyfilePath is not null)
             {
@@ -195,6 +196,10 @@ public sealed class Interactive(AppConfig config)
             var count = session.Data.Entries.Count;
             var totp = session.Data.TotpSecret is null ? "apagado" : "activo";
             Console.WriteLine($"Bóveda abierta | {count} credencial(es) | código del celular: {totp}");
+            if (session.Data.TotpSecret is not null && session.Data.RecoveryCodeHashes.Count <= 2)
+            {
+                Console.WriteLine($"¡Ojo! Te quedan {session.Data.RecoveryCodeHashes.Count} códigos de rescate. Crea nuevos en la opción 4.");
+            }
             var top = session.Data.Ordered().Where(e => e.UseCount > 0).Take(3).ToList();
             if (top.Count > 0)
             {
@@ -314,9 +319,25 @@ public sealed class Interactive(AppConfig config)
             return;
         }
 
-        if (ConsoleIO.Confirm("El código del celular está activo. ¿Apagarlo?"))
+        Console.WriteLine($"El código del celular está activo. Códigos de rescate sin usar: {session.Data.RecoveryCodeHashes.Count}.\n");
+        Console.WriteLine("  1. Crear códigos de rescate nuevos (los viejos dejan de servir)");
+        Console.WriteLine("  2. Apagar el código del celular");
+        Console.WriteLine("  0. Volver");
+        switch (ConsoleIO.ReadOptional("\nEscribe el número: "))
         {
-            Actions.TotpOff(session);
+            case "1":
+                Actions.ShowRecoveryCodes(Actions.ReplaceRecoveryCodes(session));
+                Console.WriteLine("Códigos de rescate nuevos listos.");
+                break;
+            case "2":
+                if (ConsoleIO.Confirm("¿Apagar el código del celular?"))
+                {
+                    Actions.TotpOff(session);
+                }
+                break;
+            default:
+                Console.WriteLine("Sin cambios.");
+                break;
         }
     }
 

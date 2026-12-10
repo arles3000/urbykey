@@ -102,7 +102,7 @@ public static class Actions
 
         try
         {
-            CheckTotp(session.Data);
+            CheckTotp(session);
             return session;
         }
         catch
@@ -112,8 +112,9 @@ public static class Actions
         }
     }
 
-    private static void CheckTotp(VaultData data)
+    private static void CheckTotp(VaultSession session)
     {
+        var data = session.Data;
         if (data.TotpSecret is null)
         {
             return;
@@ -124,14 +125,21 @@ public static class Actions
         {
             for (var i = 0; i < MaxTotpTries; i++)
             {
-                var code = ConsoleIO.ReadOptional("Código del celular (6 números): ") ?? "";
+                var code = ConsoleIO.ReadOptional("Código del celular (6 números) o código de rescate: ") ?? "";
                 if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
                 {
                     return;
                 }
+                if (RecoveryCodes.TryUse(data.RecoveryCodeHashes, code))
+                {
+                    session.Save(); // ese código ya no sirve
+                    Console.WriteLine($"Entraste con un código de rescate. Te quedan {data.RecoveryCodeHashes.Count}.");
+                    Console.WriteLine("Si perdiste el celular, ve a la opción 4 y apaga o vuelve a activar el código.");
+                    return;
+                }
                 Console.WriteLine("Código incorrecto.");
             }
-            throw new UrbiException("Demasiados intentos con el código del celular.");
+            throw new UrbiException("Demasiados intentos con el código del celular. Vuelve a abrir UrbiKey para intentar de nuevo.");
         }
         finally
         {
@@ -351,12 +359,13 @@ public static class Actions
                 if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
                 {
                     session.Data.TotpSecret = base32;
-                    session.Save();
+                    var codes = ReplaceRecoveryCodes(session);
                     if (!Console.IsOutputRedirected)
                     {
-                        Console.Clear(); // quita la clave TOTP de la pantalla
+                        Console.Clear(); // quita el QR y la clave TOTP de la pantalla
                     }
-                    Console.WriteLine("Código del celular activado. Se pedirá cada vez que abras la bóveda.");
+                    Console.WriteLine("Código del celular activado. Se pedirá cada vez que abras la bóveda.\n");
+                    ShowRecoveryCodes(codes);
                     return;
                 }
                 Console.WriteLine("Código incorrecto.");
@@ -377,8 +386,40 @@ public static class Actions
             return;
         }
         session.Data.TotpSecret = null;
+        session.Data.RecoveryCodeHashes.Clear();
         session.Save();
         Console.WriteLine("Código del celular desactivado. Ya puedes borrar la cuenta UrbiKey del autenticador.");
+    }
+
+    // ---------- códigos de rescate ----------
+
+    /// <summary>Crea 8 códigos nuevos, borra los viejos y guarda. Devuelve los códigos en texto para mostrarlos una vez.</summary>
+    public static List<string> ReplaceRecoveryCodes(VaultSession session)
+    {
+        var codes = RecoveryCodes.Generate();
+        session.Data.RecoveryCodeHashes = [.. codes.Select(RecoveryCodes.Hash)];
+        session.Save();
+        return codes;
+    }
+
+    public static void ShowRecoveryCodes(List<string> codes)
+    {
+        Console.WriteLine("CÓDIGOS DE RESCATE - anótalos en papel AHORA");
+        Console.WriteLine("Sirven para entrar si pierdes el celular. Cada uno sirve una sola vez.\n");
+        for (var i = 0; i < codes.Count; i += 2)
+        {
+            var second = i + 1 < codes.Count ? $"    {i + 2}. {codes[i + 1]}" : "";
+            Console.WriteLine($"  {i + 1}. {codes[i]}{second}");
+        }
+        Console.WriteLine();
+        Console.WriteLine("No los guardes en este PC ni en el celular. No se vuelven a mostrar.");
+        Console.WriteLine("Si los pierdes, crea nuevos desde la opción 4 (los viejos dejan de servir).");
+        Console.Write("\nCuando los tengas anotados, presiona Enter...");
+        Console.ReadLine();
+        if (!Console.IsOutputRedirected)
+        {
+            Console.Clear(); // que no queden en pantalla
+        }
     }
 
     private static string Group(string text) =>

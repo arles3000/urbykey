@@ -3,6 +3,13 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.3.0 - 2026-12-10
+
+- Códigos de rescate: 8 códigos de un solo uso al activar el código del celular. Sirven si pierdes el celular.
+- Opción 4 con el código activo: crear códigos nuevos o apagarlo. Comando `urbikey totp rescue`.
+- Aviso en el menú cuando quedan 2 códigos de rescate o menos.
+- La pantalla de inicio muestra dónde está la bóveda.
+
 ## 1.2.0 - 2026-12-10
 
 - Menú más corto: la opción 1 busca, elige y luego copia, ve, cambia o borra.

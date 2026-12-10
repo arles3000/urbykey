@@ -10,6 +10,9 @@ public sealed class VaultData
     /// <summary>Secreto TOTP en Base32. Null = sin código del celular.</summary>
     public string? TotpSecret { get; set; }
 
+    /// <summary>SHA-256 de los códigos de rescate que quedan sin usar.</summary>
+    public List<string> RecoveryCodeHashes { get; set; } = [];
+
     public List<Entry> Entries { get; set; } = [];
 
     public Entry? Find(string name) =>

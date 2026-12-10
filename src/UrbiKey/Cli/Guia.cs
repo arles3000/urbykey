@@ -56,6 +56,12 @@ public static class Guia
               "No encuentro el archivo
                llave"                  -> conecta el USB.
               "Código incorrecto"      -> revisa la hora del celular.
+              Perdí el celular         -> donde pide el código del
+                                          celular, escribe un código
+                                          de rescate (los de papel).
+                                          Cada uno sirve una vez.
+              Fallé 3 veces            -> no se borra nada. Abre
+                                          UrbiKey otra vez.
 
             ----------------------------------------------
              MUY IMPORTANTE

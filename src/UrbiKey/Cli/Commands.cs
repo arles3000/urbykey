@@ -130,9 +130,9 @@ public sealed class Commands(CliArgs args)
     private int TotpCommand()
     {
         var action = args.Positional.FirstOrDefault()?.ToLowerInvariant() ?? "status";
-        if (action is not ("on" or "off" or "status"))
+        if (action is not ("on" or "off" or "status" or "rescue"))
         {
-            throw new UrbiException("Usa: urbikey totp on | off | status");
+            throw new UrbiException("Usa: urbikey totp on | off | status | rescue");
         }
 
         using var session = Actions.Unlock(_config);
@@ -144,8 +144,17 @@ public sealed class Commands(CliArgs args)
             case "off":
                 Actions.TotpOff(session);
                 break;
+            case "rescue":
+                if (session.Data.TotpSecret is null)
+                {
+                    throw new UrbiException("Primero activa el código del celular: urbikey totp on");
+                }
+                Actions.ShowRecoveryCodes(Actions.ReplaceRecoveryCodes(session));
+                break;
             default:
-                Console.WriteLine(session.Data.TotpSecret is null ? "Código del celular: apagado" : "Código del celular: activo");
+                Console.WriteLine(session.Data.TotpSecret is null
+                    ? "Código del celular: apagado"
+                    : $"Código del celular: activo | códigos de rescate sin usar: {session.Data.RecoveryCodeHashes.Count}");
                 break;
         }
         return 0;
@@ -195,6 +204,7 @@ public sealed class Commands(CliArgs args)
               remove <nombre>                         Borra una credencial
               passwd                                  Cambia la clave maestra
               totp on | off | status                  Código del celular (opcional)
+              totp rescue                             Crea 8 códigos de rescate nuevos
               gen [largo]                             Genera una clave y la copia 20 s
               where                                   Muestra dónde están los archivos
               guia                                    Explica paso a paso cómo funciona
