@@ -39,6 +39,7 @@ public sealed class Interactive(AppConfig config)
     private VaultSession? FirstTime()
     {
         Clear();
+        ConsoleLogo.Print();
         Banner();
         Console.WriteLine("""
             ¡Bienvenido! Parece que es la primera vez.
@@ -49,9 +50,12 @@ public sealed class Interactive(AppConfig config)
               1. Una clave maestra -> la que solo tú sabes.
               2. Un archivo llave  -> mejor en un USB.
 
-            Te voy a guiar en 2 pasos:
-              Paso 1: elegir dónde guardar el archivo llave.
-              Paso 2: crear tu clave maestra.
+            Te voy a guiar en 3 pasos:
+              Paso 1: elegir dónde guardar la bóveda.
+              Paso 2: elegir dónde guardar el archivo llave.
+              Paso 3: crear tu clave maestra.
+
+            En cada lugar que elijas se crea una carpeta UrbiKey.
 
             """);
 
@@ -64,12 +68,21 @@ public sealed class Interactive(AppConfig config)
 
         Clear();
         Banner();
-        Console.WriteLine("PASO 1 de 2: archivo llave\n");
-        var keyfilePath = ChooseKeyfile();
+        Console.WriteLine("PASO 1 de 3: bóveda (el archivo con tus claves cifradas)\n");
+        var vaultDir = ChooseVaultFolder();
+        config.VaultPath = Path.Combine(vaultDir, AppConfig.VaultFileName);
 
         Clear();
         Banner();
-        Console.WriteLine("PASO 2 de 2: clave maestra\n");
+        Console.WriteLine("PASO 2 de 3: archivo llave (la segunda llave para abrir)\n");
+        Console.WriteLine($"Tu bóveda va en: {vaultDir}\n");
+        var keyfilePath = ChooseKeyfile(vaultDir);
+
+        Clear();
+        Banner();
+        Console.WriteLine("PASO 3 de 3: clave maestra\n");
+        Console.WriteLine($"  Bóveda:        {config.VaultPath}");
+        Console.WriteLine($"  Archivo llave: {keyfilePath ?? "(no usa)"}\n");
         Console.WriteLine("Elige una frase larga que recuerdes. Ejemplo: MiPerro-Come-3-Arepas!");
         Console.WriteLine("No se ve mientras escribes (salen asteriscos). Es normal.\n");
 
@@ -80,7 +93,27 @@ public sealed class Interactive(AppConfig config)
         return session;
     }
 
-    private static string? ChooseKeyfile()
+    /// <summary>Paso 1: carpeta de la bóveda. Siempre termina en ...\UrbiKey.</summary>
+    private static string ChooseVaultFolder()
+    {
+        var options = new List<(string Label, Func<string> Pick)>
+        {
+            ($"En Documentos: {AppConfig.DefaultDataDir}  <- recomendado", () => AppConfig.DefaultDataDir),
+            ("En otra carpeta que yo escribo", () => AskFolder("D:\\Respaldos")),
+        };
+        var folder = Choose("¿Dónde guardo la bóveda?", options);
+
+        while (File.Exists(Path.Combine(folder, AppConfig.VaultFileName)))
+        {
+            Console.WriteLine($"\nYa hay una bóveda en {folder}. No la toco. Elige otra carpeta.");
+            folder = AskFolder("D:\\Respaldos");
+        }
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>Paso 2: archivo llave. Puede ir junto a la bóveda o en otro lugar (ideal un USB).</summary>
+    private static string? ChooseKeyfile(string vaultDir)
     {
         var usbs = DriveInfo.GetDrives()
             .Where(d => d.DriveType == DriveType.Removable && d.IsReady)
@@ -89,44 +122,64 @@ public sealed class Interactive(AppConfig config)
         var options = new List<(string Label, Func<string?> Pick)>();
         foreach (var usb in usbs)
         {
-            var path = Path.Combine(usb.RootDirectory.FullName, "urbi.keyfile");
+            var dir = AppConfig.UrbiKeyFolder(usb.RootDirectory.FullName);
             var label = string.IsNullOrWhiteSpace(usb.VolumeLabel) ? usb.Name : $"{usb.Name} ({usb.VolumeLabel})";
-            options.Add(($"En el USB {label}  <- recomendado", () => path));
+            options.Add(($"En el USB {label}: {dir}  <- recomendado", () => dir));
         }
-        options.Add(($"En este PC ({AppConfig.DefaultKeyfilePath})  <- menos seguro", () => AppConfig.DefaultKeyfilePath));
-        options.Add(("En otra carpeta que yo escribo", AskPath));
+        options.Add(($"En la misma carpeta de la bóveda: {vaultDir}  <- menos seguro", () => vaultDir));
+        options.Add(("En otra carpeta que yo escribo", () => AskFolder("E:\\")));
         options.Add(("Sin archivo llave, solo clave maestra  <- no recomendado", () => null));
 
         if (usbs.Count == 0)
         {
             Console.WriteLine("No veo ningún USB conectado. Si tienes uno, conéctalo y abre UrbiKey otra vez.\n");
         }
-        Console.WriteLine("¿Dónde guardo el archivo llave?");
+        var folder = Choose("¿Dónde guardo el archivo llave?", options);
+        if (folder is null)
+        {
+            return null;
+        }
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, AppConfig.KeyfileFileName);
+    }
+
+    private static T Choose<T>(string question, List<(string Label, Func<T> Pick)> options)
+    {
+        Console.WriteLine(question);
         for (var i = 0; i < options.Count; i++)
         {
             Console.WriteLine($"  {i + 1}. {options[i].Label}");
         }
-
         while (true)
         {
             var answer = ConsoleIO.ReadOptional("\nEscribe el número: ");
             if (int.TryParse(answer, out var n) && n >= 1 && n <= options.Count)
             {
-                var chosen = options[n - 1].Pick();
-                return chosen is null ? null : Path.GetFullPath(chosen);
+                return options[n - 1].Pick();
             }
             Console.WriteLine("Número no válido.");
         }
     }
 
-    private static string AskPath()
+    /// <summary>Pide una carpeta y le agrega \UrbiKey.</summary>
+    private static string AskFolder(string example)
     {
         while (true)
         {
-            var path = ConsoleIO.ReadOptional("Ruta completa, ej. D:\\llaves\\urbi.keyfile: ");
-            if (path is not null)
+            var path = ConsoleIO.ReadOptional($"Carpeta (ej. {example}). Adentro se crea la carpeta UrbiKey: ");
+            if (path is null)
             {
-                return path;
+                continue;
+            }
+            try
+            {
+                var folder = AppConfig.UrbiKeyFolder(path);
+                Console.WriteLine($"Se usará: {folder}");
+                return folder;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                Console.WriteLine("Esa ruta no es válida. Intenta otra.");
             }
         }
     }
@@ -138,6 +191,7 @@ public sealed class Interactive(AppConfig config)
         for (var attempt = 1; attempt <= MaxUnlockTries; attempt++)
         {
             Clear();
+            ConsoleLogo.Print();
             Banner();
             Console.WriteLine($"Bóveda: {config.VaultPath}\n");
             Console.WriteLine("Hola de nuevo. Para abrir tu bóveda:");

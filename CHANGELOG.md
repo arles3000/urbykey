@@ -3,6 +3,13 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.4.0 - 2026-12-10
+
+- Primera vez en 3 pasos: carpeta de la bóveda, carpeta del archivo llave y clave maestra.
+- En cada lugar elegido se crea una carpeta `UrbiKey`. Pueden ser la misma carpeta o dos distintas.
+- Carpeta sugerida para la bóveda: `Documentos\UrbiKey`.
+- Logo del conejo en píxeles al abrir (se regenera con `scripts\make-logo.ps1`).
+
 ## 1.3.0 - 2026-12-10
 
 - Códigos de rescate: 8 códigos de un solo uso al activar el código del celular. Sirven si pierdes el celular.

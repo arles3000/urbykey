@@ -112,18 +112,20 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Guided_menu_first_time_then_daily_use()
     {
-        // Opciones del paso 1: [USBs conectados...], este PC, otra carpeta, sin archivo llave.
-        var thisPcOption = DriveInfo.GetDrives().Count(d => d.DriveType == DriveType.Removable && d.IsReady) + 1;
+        // Paso 1: 1 = carpeta sugerida. Paso 2: [USBs...], misma carpeta, otra, sin llave.
+        var sameFolderOption = UsbCount() + 1;
 
         var (firstExit, firstOut) = Run("",
-            "s", thisPcOption.ToString(), Master, Master, "",            // primera vez
+            "s", "1", sameFolderOption.ToString(), Master, Master, "",   // primera vez
             "2", "correo", "1", "jorge", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
         Assert.Contains("primera vez", firstOut);
         Assert.Contains("Guardado: correo", firstOut);
-        Assert.True(File.Exists(Path.Combine(_home, "urbi.keyfile")));
+        var dataDir = Path.Combine(_home, "UrbiKey");
+        Assert.True(File.Exists(Path.Combine(dataDir, "urbi.keys")));
+        Assert.True(File.Exists(Path.Combine(dataDir, "urbi.keyfile")));
 
         var (dailyExit, dailyOut) = Run("",
             "?", "",                 // ver la guía sin gastar intento
@@ -262,6 +264,42 @@ public sealed class CliTests : IDisposable
     {
         var (_, output) = Run("version");
         Assert.Matches(@"UrbiKey v\d+\.\d+\.\d+", output);
+    }
+
+    private static int UsbCount() =>
+        DriveInfo.GetDrives().Count(d => d.DriveType == DriveType.Removable && d.IsReady);
+
+    [Fact]
+    public void Guided_first_time_with_two_custom_folders()
+    {
+        var vaultBase = Path.Combine(_home, "discoD");
+        var keyBase = Path.Combine(_home, "usbE");
+        var otherFolderOption = UsbCount() + 2;
+
+        var (exit, output) = Run("",
+            "s",
+            "2", vaultBase,                               // bóveda en carpeta propia
+            otherFolderOption.ToString(), keyBase,         // llave en otra carpeta
+            Master, Master, "",
+            "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("PASO 3 de 3", output);
+        Assert.True(File.Exists(Path.Combine(vaultBase, "UrbiKey", "urbi.keys")));
+        Assert.True(File.Exists(Path.Combine(keyBase, "UrbiKey", "urbi.keyfile")));
+
+        // La siguiente vez la encuentra sola por config.json
+        var (again, againOut) = Run("", Master, "0");
+        Assert.Equal(0, again);
+        Assert.Contains(Path.Combine(vaultBase, "UrbiKey", "urbi.keys"), againOut);
+    }
+
+    [Fact]
+    public void Folder_named_urbikey_is_not_doubled()
+    {
+        Assert.Equal(@"D:\urbikey", UrbiKey.Cli.AppConfig.UrbiKeyFolder(@"D:\urbikey"));
+        Assert.Equal(@"E:\UrbiKey", UrbiKey.Cli.AppConfig.UrbiKeyFolder(@"E:\"));
+        Assert.Equal(@"D:\Respaldos\UrbiKey", UrbiKey.Cli.AppConfig.UrbiKeyFolder(@"D:\Respaldos"));
     }
 
     [Fact]

@@ -19,9 +19,29 @@ public sealed class AppConfig
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".urbikey");
 
+    public const string VaultFileName = "urbi.keys";
+    public const string KeyfileFileName = "urbi.keyfile";
+    public const string DataFolderName = "UrbiKey";
+
     public static string ConfigPath => Path.Combine(HomeDir, "config.json");
-    public static string DefaultVaultPath => Path.Combine(HomeDir, "urbi.keys");
-    public static string DefaultKeyfilePath => Path.Combine(HomeDir, "urbi.keyfile");
+    public static string DefaultVaultPath => Path.Combine(HomeDir, VaultFileName);
+    public static string DefaultKeyfilePath => Path.Combine(HomeDir, KeyfileFileName);
+
+    /// <summary>Carpeta sugerida para la primera vez: Documentos\UrbiKey (visible y fácil de respaldar).</summary>
+    public static string DefaultDataDir =>
+        Environment.GetEnvironmentVariable("URBIKEY_HOME") is { Length: > 0 }
+            ? Path.Combine(HomeDir, DataFolderName)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), DataFolderName);
+
+    /// <summary>Siempre trabaja dentro de una carpeta UrbiKey: "D:\" -> "D:\UrbiKey". Si ya se llama así, la deja.</summary>
+    public static string UrbiKeyFolder(string baseDir)
+    {
+        var full = Path.GetFullPath(baseDir.Trim().Trim('"'));
+        var name = Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar));
+        return string.Equals(name, DataFolderName, StringComparison.OrdinalIgnoreCase)
+            ? full
+            : Path.Combine(full, DataFolderName);
+    }
 
     public static AppConfig Load()
     {
