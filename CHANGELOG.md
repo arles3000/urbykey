@@ -3,6 +3,12 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.5.0 - 2026-12-10
+
+- Cambiar datos: ahora también el nombre. Cada dato muestra el valor actual; Enter lo deja igual y "-" lo deja vacío.
+- La clave se puede dejar como está al editar.
+- Orden lógico al guardar: usuario, luego tipo de clave e inmediatamente la clave, luego web y notas.
+
 ## 1.4.3 - 2026-12-10
 
 - Vuelve el logo de 44 píxeles (15 líneas): el de 24 no se veía bien.

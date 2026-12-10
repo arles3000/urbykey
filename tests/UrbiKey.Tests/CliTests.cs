@@ -117,7 +117,7 @@ public sealed class CliTests : IDisposable
 
         var (firstExit, firstOut) = Run("",
             "s", "1", sameFolderOption.ToString(), Master, Master, "",   // primera vez
-            "2", "correo", "1", "jorge", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar
+            "2", "correo", "jorge", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar: nombre, usuario, tipo, clave x2, web, notas, pausa
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
@@ -257,6 +257,41 @@ public sealed class CliTests : IDisposable
         var (againExit, againOut) = Run("get correo --show", Master, codes[0], codes[0], codes[0]);
         Assert.Equal(2, againExit);
         Assert.DoesNotContain("MiSecreto#1", againOut);
+    }
+
+    [Fact]
+    public void Edit_can_rename_and_keep_secret()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 1 -> la 1 -> 4 cambiar: nombre nuevo, usuario igual, 1 = dejar clave, web nueva, notas "-" (vacío)
+        var (exit, output) = Run("", Master, CurrentCode(secret),
+            "1", "1", "4", "Correo Personal", "", "1", "https://mail.test", "-", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Guardado: Correo Personal", output);
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        Assert.Null(s.Data.Find("correo"));
+        var e = s.Data.Find("correo personal")!;
+        Assert.Equal("MiSecreto#1", e.Secret);
+        Assert.Equal("jorge", e.User);
+        Assert.Equal("https://mail.test", e.Url);
+        Assert.Null(e.Notes);
+    }
+
+    [Fact]
+    public void Edit_refuses_name_of_another_entry()
+    {
+        var secret = CreateVaultWithTotp();
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            s.Data.Entries.Add(new Entry { Name = "banco", Secret = "x" });
+            s.Save();
+        }
+
+        var (_, output) = Run("", Master, CurrentCode(secret), "1", "correo", "4", "banco", "", "0");
+
+        Assert.Contains("Ya existe otra credencial llamada 'banco'", output);
     }
 
     [Fact]

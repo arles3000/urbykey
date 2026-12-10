@@ -350,7 +350,7 @@ public sealed class Interactive(AppConfig config)
             return;
         }
 
-        Actions.AddEntry(session, name, AskGenerate());
+        Actions.AddEntry(session, name, null, askHow: true);
     }
 
     private static void GenerateOnly()
@@ -497,8 +497,7 @@ public sealed class Interactive(AppConfig config)
                 Console.WriteLine("\n(Se borra de la pantalla al volver al menú)");
                 break;
             case '4':
-                Console.WriteLine($"Escribe los datos nuevos de '{entry.Name}'.");
-                Actions.AddEntry(session, entry.Name, AskGenerate(), confirmReplace: false);
+                Actions.EditEntry(session, entry);
                 break;
             case '5':
                 Actions.RemoveEntry(session, entry);
@@ -509,15 +508,7 @@ public sealed class Interactive(AppConfig config)
         }
     }
 
-    private static int? AskGenerate()
-    {
-        Console.WriteLine("\n¿La clave?");
-        Console.WriteLine("  1. La escribo yo");
-        Console.WriteLine("  2. Créala tú al azar (24 caracteres)");
-        var how = ConsoleIO.ReadOptional("Escribe el número: ");
-        Console.WriteLine();
-        return how == "2" ? 24 : null;
-    }
+
 
     // ---------- utilidades de pantalla ----------
 

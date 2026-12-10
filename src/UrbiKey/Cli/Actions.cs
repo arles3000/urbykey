@@ -149,18 +149,21 @@ public static class Actions
 
     // ---------- credenciales ----------
 
-    /// <summary>Pide los datos y guarda. Devuelve false si el usuario no quiso reemplazar.</summary>
-    public static bool AddEntry(VaultSession session, string name, int? generateLength, bool confirmReplace = true)
+    /// <summary>
+    /// Pide los datos en orden: usuario, clave, web, notas. Devuelve false si no quiso reemplazar.
+    /// Con askHow, pregunta "escribo yo / al azar" justo antes de pedir la clave.
+    /// </summary>
+    public static bool AddEntry(VaultSession session, string name, int? generateLength, bool askHow = false)
     {
         var existing = session.Data.Find(name);
-        if (existing is not null && confirmReplace && !ConsoleIO.Confirm($"'{existing.Name}' ya existe. ¿Reemplazar?"))
+        if (existing is not null && !ConsoleIO.Confirm($"'{existing.Name}' ya existe. ¿Reemplazar?"))
         {
             Console.WriteLine("Sin cambios.");
             return false;
         }
 
         var user = ConsoleIO.ReadOptional("Usuario (opcional, Enter para saltar): ");
-        var secret = ReadEntrySecret(generateLength);
+        var secret = askHow ? AskNewSecret(allowKeep: false)! : ReadEntrySecret(generateLength);
         var url = ConsoleIO.ReadOptional("Página web (opcional): ");
         var notes = ConsoleIO.ReadOptional("Notas (opcional): ");
 
@@ -184,6 +187,77 @@ public static class Actions
         session.Save();
         Console.WriteLine($"Guardado: {name}");
         return true;
+    }
+
+    /// <summary>Cambia cualquier dato, nombre incluido. Enter deja cada dato como está.</summary>
+    public static void EditEntry(VaultSession session, Entry entry)
+    {
+        Console.WriteLine($"Cambiar '{entry.Name}'. Enter = dejar igual. Un guion (-) = dejarlo vacío.\n");
+
+        var name = ConsoleIO.ReadOptional($"Nombre [{entry.Name}]: ") ?? entry.Name;
+        if (session.Data.Find(name) is { } other && !ReferenceEquals(other, entry))
+        {
+            throw new UrbiException($"Ya existe otra credencial llamada '{other.Name}'. Sin cambios.");
+        }
+        var user = KeepOrChange("Usuario", entry.User);
+        var secret = AskNewSecret(allowKeep: true) ?? entry.Secret;
+        var url = KeepOrChange("Página web", entry.Url);
+        var notes = KeepOrChange("Notas", entry.Notes);
+
+        entry.Name = name;
+        entry.User = user;
+        entry.Secret = secret;
+        entry.Url = url;
+        entry.Notes = notes;
+        entry.Updated = DateTimeOffset.Now;
+        session.Save();
+        Console.WriteLine($"\nGuardado: {name}");
+    }
+
+    private static string? KeepOrChange(string label, string? current)
+    {
+        var answer = ConsoleIO.ReadOptional($"{label} [{current ?? "vacío"}]: ");
+        return answer switch
+        {
+            null => current,
+            "-" => null,
+            _ => answer,
+        };
+    }
+
+    /// <summary>Pregunta cómo poner la clave y la pide enseguida. Null = dejar la que tiene.</summary>
+    private static string? AskNewSecret(bool allowKeep)
+    {
+        Console.WriteLine("\n¿La clave?");
+        var options = new List<string>();
+        if (allowKeep) options.Add("Dejar la que tiene");
+        options.Add("La escribo yo");
+        options.Add("Créala tú al azar (24 caracteres)");
+        for (var i = 0; i < options.Count; i++)
+        {
+            Console.WriteLine($"  {i + 1}. {options[i]}");
+        }
+
+        while (true)
+        {
+            var answer = ConsoleIO.ReadOptional("Escribe el número: ");
+            var index = int.TryParse(answer, out var n) ? n - 1 : -1;
+            if (index < 0 || index >= options.Count)
+            {
+                Console.WriteLine("Número no válido.");
+                continue;
+            }
+
+            var chosen = options[index];
+            string? secret = chosen switch
+            {
+                "Dejar la que tiene" => null,
+                "La escribo yo" => ReadEntrySecret(null),
+                _ => ReadEntrySecret(24),
+            };
+            Console.WriteLine();
+            return secret;
+        }
     }
 
     private static string ReadEntrySecret(int? generateLength)
