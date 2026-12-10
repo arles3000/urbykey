@@ -2,7 +2,7 @@
 # Uso: .\scripts\make-logo.ps1 [-Width 24]   (24 = 8 líneas; 44 = 15 líneas)
 # Fondo: si el PNG es transparente, el fondo es lo transparente; si no, lo muy oscuro.
 # Formato: primera línea "ancho alto"; luego una línea por fila con colores RRGGBB separados por espacio, "-" = fondo.
-param([int]$Width = 24, [int]$DarkThreshold = 45)
+param([int]$Width = 44, [int]$DarkThreshold = 45)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
