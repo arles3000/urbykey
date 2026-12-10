@@ -9,7 +9,9 @@
     <AssemblyName>urbikey</AssemblyName>
     <RootNamespace>UrbiKey</RootNamespace>
     <!-- Versión única de la app: banner, título de la ventana y 'urbikey version' -->
-    <Version>1.6.0</Version>
+    <Version>1.6.1</Version>
+    <!-- Ícono del .exe (explorador, barra de tareas). Se regenera con scripts\make-icon.ps1 -->
+    <ApplicationIcon>Assets\urbikey.ico</ApplicationIcon>
     <Product>UrbiKey</Product>
     <Description>Bóveda local de credenciales</Description>
     <InvariantGlobalization>true</InvariantGlobalization>

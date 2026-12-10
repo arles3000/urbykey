@@ -3,6 +3,10 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.6.1 - 2026-12-10
+
+- El `.exe` tiene el ícono del conejo (`scripts\make-icon.ps1` lo crea desde `assets\logo_square.png`).
+
 ## 1.6.0 - 2026-12-10
 
 - Nuevo dato opcional: correo electrónico, con formato validado (nombre@correo.com).
