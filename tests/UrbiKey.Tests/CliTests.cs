@@ -139,6 +139,32 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Guided_menu_empty_enter_asks_again_without_crash()
+    {
+        var secret = CreateVaultWithTotp();
+
+        var (exit, output) = Run("", "", "", Master, CurrentCode(secret), "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No escribiste nada", output);
+        Assert.DoesNotContain("Intento 1 de 3", output);
+        Assert.DoesNotContain("Unhandled", output);
+        Assert.Contains("Bóveda abierta", output);
+    }
+
+    [Fact]
+    public void Command_with_empty_password_gives_clear_error()
+    {
+        CreateVaultWithTotp();
+
+        var (exit, output) = Run("list", "");
+
+        Assert.Equal(2, exit);
+        Assert.Contains("No escribiste la clave maestra", output);
+        Assert.DoesNotContain("Unhandled", output);
+    }
+
+    [Fact]
     public void Guided_menu_gives_three_tries()
     {
         CreateVaultWithTotp();

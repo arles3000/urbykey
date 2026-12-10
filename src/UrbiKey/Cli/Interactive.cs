@@ -153,6 +153,13 @@ public sealed class Interactive(AppConfig config)
             Console.WriteLine("  (¿Dudas? Escribe ? y Enter para ver la guía)\n");
 
             var password = ConsoleIO.ReadSecret("Clave maestra: ");
+            if (password.Length == 0)
+            {
+                Console.WriteLine("No escribiste nada. Escribe tu clave maestra y presiona Enter.");
+                Pause();
+                attempt--; // Enter vacío no gasta un intento
+                continue;
+            }
             if (password is [(byte)'?'])
             {
                 Clear();

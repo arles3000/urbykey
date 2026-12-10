@@ -36,3 +36,13 @@ catch (Exception ex) when (ex is UrbiException or IOException or UnauthorizedAcc
     }
     return ex is UrbiException ? 2 : 3;
 }
+catch (Exception ex)
+{
+    // Error no esperado: mensaje corto, sin traza (la traza puede mostrar rutas o datos).
+    Console.Error.WriteLine($"Error inesperado ({ex.GetType().Name}). Cierra y vuelve a abrir UrbiKey.");
+    if (guided)
+    {
+        Interactive.Pause();
+    }
+    return 4;
+}

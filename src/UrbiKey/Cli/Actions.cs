@@ -85,6 +85,10 @@ public static class Actions
         }
 
         var password = typedPassword ?? ConsoleIO.ReadSecret("Clave maestra: ");
+        if (password.Length == 0)
+        {
+            throw new UrbiException("No escribiste la clave maestra.");
+        }
         VaultSession session;
         try
         {

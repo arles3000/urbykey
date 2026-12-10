@@ -15,6 +15,10 @@ public static class KeyDerivation
     /// </summary>
     public static byte[] DeriveKey(byte[] password, byte[]? keyfile, byte[] salt, KdfParams p)
     {
+        if (password.Length == 0)
+        {
+            throw new UrbiException("La clave maestra está vacía.");
+        }
         p.Validate();
         byte[]? secret = keyfile is null ? null : SHA256.HashData(keyfile);
         try
