@@ -3,6 +3,10 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.4.1 - 2026-12-10
+
+- Logo nuevo (PNG con fondo transparente). `make-logo.ps1` detecta solo si el fondo es transparente u oscuro.
+
 ## 1.4.0 - 2026-12-10
 
 - Primera vez en 3 pasos: carpeta de la bóveda, carpeta del archivo llave y clave maestra.
