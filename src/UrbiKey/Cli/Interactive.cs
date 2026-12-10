@@ -202,15 +202,11 @@ public sealed class Interactive(AppConfig config)
             }
             Console.WriteLine();
             Console.WriteLine("""
-                  1. Ver o buscar mis credenciales
-                  2. Copiar una clave
-                  3. Copiar un usuario
-                  4. Ver una clave en pantalla
-                  5. Guardar una credencial nueva (o cambiar una)
-                  6. Borrar una credencial
-                  7. Generar una clave segura
-                  8. Código del celular (activar o apagar)
-                  9. Cambiar mi clave maestra
+                  1. Mis credenciales (buscar, copiar, ver, cambiar, borrar)
+                  2. Guardar una credencial nueva
+                  3. Generar una clave segura
+                  4. Código del celular (activar o apagar)
+                  5. Cambiar mi clave maestra
                   G. Guía: cómo funciona
                   0. Salir
                 """);
@@ -253,55 +249,21 @@ public sealed class Interactive(AppConfig config)
         switch (key)
         {
             case '1':
-                Browse(session);
+                if (PickEntry(session) is { } chosen)
+                {
+                    EntryMenu(session, chosen);
+                }
                 return true;
             case '2':
-                if (PickEntry(session, "copiar la clave") is { } toCopy)
-                {
-                    Actions.RecordUse(session, toCopy);
-                    Actions.CopyWithTimeout(toCopy.Secret, "Clave");
-                }
-                return true;
-            case '3':
-                if (PickEntry(session, "copiar el usuario") is { } withUser)
-                {
-                    if (withUser.User is null)
-                    {
-                        Console.WriteLine("Esa credencial no tiene usuario.");
-                    }
-                    else
-                    {
-                        Actions.RecordUse(session, withUser);
-                        Actions.CopyWithTimeout(withUser.User, "Usuario");
-                    }
-                }
-                return true;
-            case '4':
-                if (PickEntry(session, "ver") is { } toShow)
-                {
-                    Actions.RecordUse(session, toShow);
-                    Console.WriteLine();
-                    Actions.PrintEntry(toShow);
-                    Console.WriteLine($"Clave:   {toShow.Secret}");
-                    Console.WriteLine("\n(Se borra de la pantalla al volver al menú)");
-                }
-                return true;
-            case '5':
                 AddNew(session);
                 return true;
-            case '6':
-                if (PickEntry(session, "borrar") is { } toRemove)
-                {
-                    Actions.RemoveEntry(session, toRemove);
-                }
-                return true;
-            case '7':
+            case '3':
                 GenerateOnly();
                 return true;
-            case '8':
+            case '4':
                 ToggleTotp(session);
                 return true;
-            case '9':
+            case '5':
                 Console.WriteLine("Vas a cambiar tu clave maestra.");
                 if (ConsoleIO.Confirm("¿Seguro?"))
                 {
@@ -329,12 +291,7 @@ public sealed class Interactive(AppConfig config)
             return;
         }
 
-        Console.WriteLine("\n¿La clave?");
-        Console.WriteLine("  1. La escribo yo");
-        Console.WriteLine("  2. Créala tú al azar (24 caracteres)");
-        var how = ConsoleIO.ReadOptional("Escribe el número: ");
-        int? gen = how == "2" ? 24 : null;
-        Actions.AddEntry(session, name, gen);
+        Actions.AddEntry(session, name, AskGenerate());
     }
 
     private static void GenerateOnly()
@@ -365,35 +322,16 @@ public sealed class Interactive(AppConfig config)
 
     private const int ListLimit = 10;
 
-    /// <summary>Opción 1: ver todas o filtrar por texto.</summary>
-    private static void Browse(VaultSession session)
-    {
-        if (session.Data.Entries.Count == 0)
-        {
-            Console.WriteLine("Tu bóveda está vacía. Usa la opción 5 para guardar una.");
-            return;
-        }
-
-        var text = ConsoleIO.ReadOptional("Texto a buscar (Enter = ver todas): ");
-        var entries = text is null ? session.Data.Ordered() : session.Data.Search(text);
-        Console.WriteLine();
-        if (entries.Count == 0)
-        {
-            Console.WriteLine($"No encontré nada con '{text}'.");
-            return;
-        }
-        Actions.ListEntries(entries);
-    }
-
     /// <summary>
     /// Elige una credencial: muestra las 10 más usadas y acepta número, nombre o texto a buscar.
+    /// Un número fuera de la lista es un error (no se busca como texto).
     /// Si la búsqueda da una sola, la toma; si da varias, muestra solo esas.
     /// </summary>
-    private static Entry? PickEntry(VaultSession session, string action)
+    private static Entry? PickEntry(VaultSession session)
     {
         if (session.Data.Entries.Count == 0)
         {
-            Console.WriteLine("Tu bóveda está vacía. Usa la opción 5 para guardar una.");
+            Console.WriteLine("Tu bóveda está vacía. Usa la opción 2 para guardar una.");
             return null;
         }
 
@@ -401,7 +339,7 @@ public sealed class Interactive(AppConfig config)
         while (true)
         {
             Actions.ListEntries(shown, ListLimit);
-            var answer = ConsoleIO.ReadOptional($"\n¿Cuál quieres {action}? Número, nombre o texto a buscar (Enter = volver): ");
+            var answer = ConsoleIO.ReadOptional("\nElige: número, nombre o texto a buscar (Enter = volver): ");
             if (answer is null)
             {
                 return null;
@@ -415,6 +353,13 @@ public sealed class Interactive(AppConfig config)
             if (session.Data.Find(answer) is { } exact)
             {
                 return exact;
+            }
+            if (answer.All(char.IsAsciiDigit))
+            {
+                Console.WriteLine(visible == 1
+                    ? $"\nNo existe el número {answer}. Solo está el 1.\n"
+                    : $"\nNo existe el número {answer}. Elige entre 1 y {visible}.\n");
+                continue;
             }
 
             var matches = session.Data.Search(answer);
@@ -434,6 +379,69 @@ public sealed class Interactive(AppConfig config)
                     break;
             }
         }
+    }
+
+    /// <summary>Qué hacer con la credencial elegida.</summary>
+    private static void EntryMenu(VaultSession session, Entry entry)
+    {
+        Clear();
+        Banner();
+        Actions.PrintEntry(entry);
+        Console.WriteLine("""
+
+              1. Copiar la clave
+              2. Copiar el usuario
+              3. Ver la clave en pantalla
+              4. Cambiar sus datos
+              5. Borrarla
+              0. Volver
+            """);
+        Console.Write("¿Qué quieres hacer? ");
+        var key = ReadMenuKey();
+        Console.WriteLine(key);
+        Console.WriteLine();
+
+        switch (key)
+        {
+            case '1':
+                Actions.RecordUse(session, entry);
+                Actions.CopyWithTimeout(entry.Secret, "Clave");
+                break;
+            case '2':
+                if (entry.User is null)
+                {
+                    Console.WriteLine("Esta credencial no tiene usuario. Puedes ponerle uno con la opción 4.");
+                    break;
+                }
+                Actions.RecordUse(session, entry);
+                Actions.CopyWithTimeout(entry.User, "Usuario");
+                break;
+            case '3':
+                Actions.RecordUse(session, entry);
+                Console.WriteLine($"Clave: {entry.Secret}");
+                Console.WriteLine("\n(Se borra de la pantalla al volver al menú)");
+                break;
+            case '4':
+                Console.WriteLine($"Escribe los datos nuevos de '{entry.Name}'.");
+                Actions.AddEntry(session, entry.Name, AskGenerate(), confirmReplace: false);
+                break;
+            case '5':
+                Actions.RemoveEntry(session, entry);
+                break;
+            default:
+                Console.WriteLine("Sin cambios.");
+                break;
+        }
+    }
+
+    private static int? AskGenerate()
+    {
+        Console.WriteLine("\n¿La clave?");
+        Console.WriteLine("  1. La escribo yo");
+        Console.WriteLine("  2. Créala tú al azar (24 caracteres)");
+        var how = ConsoleIO.ReadOptional("Escribe el número: ");
+        Console.WriteLine();
+        return how == "2" ? 24 : null;
     }
 
     // ---------- utilidades de pantalla ----------

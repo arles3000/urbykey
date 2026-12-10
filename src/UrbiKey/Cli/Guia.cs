@@ -28,7 +28,8 @@ public static class Guia
                  Escríbela dos veces.
               5. Listo. Ya estás dentro del menú.
               6. Opcional: activa el código del celular
-                 (Google o Microsoft Authenticator).
+                 (opción 4). Escaneas un QR con Google o
+                 Microsoft Authenticator.
 
             ----------------------------------------------
              EL DÍA A DÍA
@@ -38,9 +39,12 @@ public static class Guia
               3. Escribe tu clave maestra.
               4. Si lo activaste, escribe el código del celular.
               5. En el menú:
-                   [2] Copiar una clave  -> la pegas con Ctrl+V.
+                   [1] Mis credenciales -> elige una por número
+                       o escribe parte del nombre para buscar.
+                       Luego [1] Copiar la clave -> pégala con Ctrl+V.
                        Se borra sola a los 20 segundos.
-                   [5] Guardar una nueva.
+                       Las que más usas salen primero.
+                   [2] Guardar una nueva.
               6. Al terminar, elige [0] Salir.
                  Si dejas el menú quieto 5 minutos, se cierra solo.
 

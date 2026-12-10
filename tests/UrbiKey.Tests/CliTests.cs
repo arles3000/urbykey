@@ -117,7 +117,7 @@ public sealed class CliTests : IDisposable
 
         var (firstExit, firstOut) = Run("",
             "s", thisPcOption.ToString(), Master, Master, "",            // primera vez
-            "5", "correo", "1", "jorge", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar
+            "2", "correo", "1", "jorge", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
@@ -128,7 +128,7 @@ public sealed class CliTests : IDisposable
         var (dailyExit, dailyOut) = Run("",
             "?", "",                 // ver la guía sin gastar intento
             Master,
-            "4", "1", "",            // ver la clave 1
+            "1", "1", "3", "",       // mis credenciales -> la 1 -> ver clave
             "0");
 
         Assert.Equal(0, dailyExit);
@@ -169,8 +169,8 @@ public sealed class CliTests : IDisposable
     {
         var secret = CreateVaultWithTotp();
 
-        // 4 = ver; "corr" = buscar; da una sola -> la muestra
-        var (exit, output) = Run("", Master, CurrentCode(secret), "4", "corr", "", "0");
+        // 1 = mis credenciales; "corr" = buscar; da una sola -> 3 = ver clave
+        var (exit, output) = Run("", Master, CurrentCode(secret), "1", "corr", "3", "", "0");
 
         Assert.Equal(0, exit);
         Assert.Contains("Encontré: correo", output);
@@ -178,6 +178,62 @@ public sealed class CliTests : IDisposable
 
         using var opened = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
         Assert.Equal(1, opened.Data.Find("correo")!.UseCount);
+    }
+
+    [Fact]
+    public void Number_out_of_range_is_not_searched_as_text()
+    {
+        // Caso real: el usuario tiene un "3" y antes la búsqueda lo encontraba.
+        var secret = CreateVaultWithTotp();
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            s.Data.Find("correo")!.User = "jedkpe@348E436";
+            s.Save();
+        }
+
+        // 1 = mis credenciales; "3" no existe; Enter = volver; 0 = salir
+        var (exit, output) = Run("", Master, CurrentCode(secret), "1", "3", "", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No existe el número 3", output);
+        Assert.DoesNotContain("Encontré:", output);
+    }
+
+    [Fact]
+    public void Entry_menu_deletes_only_after_confirm()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 1 -> la 1 -> 5 borrar -> "n" no confirmar
+        Run("", Master, CurrentCode(secret), "1", "1", "5", "n", "", "0");
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            Assert.NotNull(s.Data.Find("correo"));
+        }
+
+        // ahora sí confirmar
+        Run("", Master, CurrentCode(secret), "1", "1", "5", "s", "", "0");
+        using var after = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        Assert.Null(after.Data.Find("correo"));
+    }
+
+    [Fact]
+    public void Qr_renders_with_blocks()
+    {
+        var sw = new StringWriter();
+        var original = Console.Out;
+        Console.SetOut(sw);
+        try
+        {
+            UrbiKey.Cli.QrConsole.Print("otpauth://totp/UrbiKey:test?secret=ABCDEFGHIJKLMNOP&issuer=UrbiKey");
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+        var text = sw.ToString();
+        Assert.Contains('█', text);
+        Assert.True(text.Split('\n').Length > 15);
     }
 
     [Fact]

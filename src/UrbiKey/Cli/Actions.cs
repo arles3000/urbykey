@@ -142,10 +142,10 @@ public static class Actions
     // ---------- credenciales ----------
 
     /// <summary>Pide los datos y guarda. Devuelve false si el usuario no quiso reemplazar.</summary>
-    public static bool AddEntry(VaultSession session, string name, int? generateLength)
+    public static bool AddEntry(VaultSession session, string name, int? generateLength, bool confirmReplace = true)
     {
         var existing = session.Data.Find(name);
-        if (existing is not null && !ConsoleIO.Confirm($"'{existing.Name}' ya existe. ¿Reemplazar?"))
+        if (existing is not null && confirmReplace && !ConsoleIO.Confirm($"'{existing.Name}' ya existe. ¿Reemplazar?"))
         {
             Console.WriteLine("Sin cambios.");
             return false;
@@ -332,14 +332,17 @@ public static class Actions
         try
         {
             var base32 = Base32.Encode(secret);
+            if (!Console.IsOutputRedirected)
+            {
+                Console.Clear();
+            }
+            Console.WriteLine("Abre Google Authenticator o Microsoft Authenticator en tu celular.");
+            Console.WriteLine("Toca '+' y elige 'Escanear código QR'. Apunta la cámara a este código:");
             Console.WriteLine();
-            Console.WriteLine("Abre Google Authenticator o Microsoft Authenticator en tu celular:");
-            Console.WriteLine("  1. Toca '+' y elige 'Ingresar clave de configuración'.");
-            Console.WriteLine("  2. Nombre de la cuenta: UrbiKey");
-            Console.WriteLine($"  3. Clave:  {Group(base32)}");
-            Console.WriteLine("  4. Tipo:   Basada en el tiempo");
+            QrConsole.Print(Totp.BuildUri(base32, Environment.UserName));
             Console.WriteLine();
-            Console.WriteLine($"Enlace otpauth (para un lector de QR propio): {Totp.BuildUri(base32, Environment.UserName)}");
+            Console.WriteLine("¿No lee el QR? Agranda la ventana, o elige 'Ingresar clave de configuración':");
+            Console.WriteLine($"  Cuenta: UrbiKey   Clave: {Group(base32)}   Tipo: Basada en el tiempo");
             Console.WriteLine();
 
             for (var i = 0; i < MaxTotpTries; i++)

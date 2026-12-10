@@ -3,6 +3,12 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.2.0 - 2026-12-10
+
+- Menú más corto: la opción 1 busca, elige y luego copia, ve, cambia o borra.
+- Un número que no está en la lista dice "No existe el número N" (antes lo buscaba como texto).
+- Código del celular: ahora se muestra un QR para escanear. La clave manual queda de respaldo.
+
 ## 1.1.0 - 2026-12-10
 
 - Versión visible en el banner y en el título de la ventana.
