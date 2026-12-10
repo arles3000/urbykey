@@ -3,6 +3,10 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.4.2 - 2026-12-10
+
+- Logo más pequeño: 24 píxeles de ancho, 8 líneas (antes 15).
+
 ## 1.4.1 - 2026-12-10
 
 - Logo nuevo (PNG con fondo transparente). `make-logo.ps1` detecta solo si el fondo es transparente u oscuro.
