@@ -1,0 +1,101 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace UrbiKey.Cli;
+
+public static class ConsoleIO
+{
+    /// <summary>Lee un secreto sin mostrarlo. Devuelve bytes UTF-8; el que llama los borra.</summary>
+    public static byte[] ReadSecret(string prompt)
+    {
+        Console.Write(prompt);
+        if (Console.IsInputRedirected)
+        {
+            // Algunas tuberías mandan una marca BOM al inicio; no es parte de la clave.
+            var line = (Console.ReadLine() ?? "").TrimStart('\uFEFF');
+            return Encoding.UTF8.GetBytes(line);
+        }
+
+        var buffer = new char[256];
+        var length = 0;
+        try
+        {
+            while (true)
+            {
+                var key = Console.ReadKey(intercept: true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    break;
+                }
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (length > 0)
+                    {
+                        buffer[--length] = '\0';
+                        Console.Write("\b \b");
+                    }
+                    continue;
+                }
+                if (char.IsControl(key.KeyChar))
+                {
+                    continue;
+                }
+                if (length == buffer.Length)
+                {
+                    var bigger = new char[buffer.Length * 2];
+                    buffer.AsSpan(0, length).CopyTo(bigger);
+                    Array.Clear(buffer);
+                    buffer = bigger;
+                }
+                buffer[length++] = key.KeyChar;
+                Console.Write('*');
+            }
+            Console.WriteLine();
+            return Encoding.UTF8.GetBytes(buffer, 0, length);
+        }
+        finally
+        {
+            Array.Clear(buffer);
+        }
+    }
+
+    /// <summary>Pide el secreto dos veces y revisa que coincidan.</summary>
+    public static byte[] ReadNewSecret(string prompt, int minLength)
+    {
+        while (true)
+        {
+            var first = ReadSecret(prompt);
+            var second = ReadSecret("Repítela: ");
+            var same = CryptographicOperations.FixedTimeEquals(first, second);
+            CryptographicOperations.ZeroMemory(second);
+
+            if (!same)
+            {
+                CryptographicOperations.ZeroMemory(first);
+                Console.WriteLine("No coinciden. Intenta otra vez.");
+                continue;
+            }
+            if (Encoding.UTF8.GetCharCount(first) < minLength)
+            {
+                CryptographicOperations.ZeroMemory(first);
+                Console.WriteLine($"Muy corta. Usa al menos {minLength} caracteres.");
+                continue;
+            }
+            return first;
+        }
+    }
+
+    public static string? ReadOptional(string prompt)
+    {
+        Console.Write(prompt);
+        var line = Console.ReadLine()?.TrimStart('\uFEFF').Trim();
+        return string.IsNullOrEmpty(line) ? null : line;
+    }
+
+    public static bool Confirm(string prompt)
+    {
+        Console.Write($"{prompt} (s/n): ");
+        var answer = Console.ReadLine()?.Trim().ToLowerInvariant();
+        return answer is "s" or "si" or "sí" or "y" or "yes";
+    }
+}

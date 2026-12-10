@@ -1,0 +1,80 @@
+# UrbiKey
+
+Bóveda local de credenciales para Windows. Sin red, sin servicios externos.
+
+## Cómo protege
+
+| Pieza | Qué hace |
+|---|---|
+| Clave maestra | Lo que sabes |
+| Archivo llave (`urbi.keyfile`) | Lo que tienes (ideal en un USB) |
+| Argon2id (64 MiB, 3 pasadas) | Une las dos en la llave AES |
+| AES-256-GCM | Cifra `urbi.keys` y detecta cualquier cambio |
+| Código del celular (opcional) | Control extra al abrir. **No** cifra el archivo |
+
+Sin la clave maestra **y** el archivo llave, `urbi.keys` no abre.
+
+## Instalar
+
+```powershell
+.\scripts\publish.ps1
+```
+
+Crea `dist\urbikey.exe` (un solo archivo, no necesita .NET) y `dist\urbi.cmd` (atajo).
+Copia esa carpeta donde quieras y agrégala al PATH de tu usuario.
+
+## Uso
+
+```powershell
+urbikey init --keyfile E:\urbi.keyfile   # crea la bóveda; E: es el USB
+urbikey add correo                       # guarda usuario y clave
+urbikey add banco --gen 30               # clave al azar de 30 caracteres
+urbikey get correo                       # copia la clave 20 s y la borra
+urbikey get correo --user                # copia el usuario
+urbikey list
+urbikey remove correo
+urbikey passwd                           # cambia la clave maestra
+urbikey totp on                          # activa el código del celular
+urbikey totp off
+urbikey gen 24                           # genera una clave y la copia
+urbikey where                            # muestra dónde están los archivos
+```
+
+Opciones para cualquier comando: `--vault <ruta>` y `--keyfile <ruta>`.
+
+## Archivos
+
+| Archivo | Dónde | Secreto |
+|---|---|---|
+| `config.json` | `%USERPROFILE%\.urbikey\` | No, solo rutas |
+| `urbi.keys` | `%USERPROFILE%\.urbikey\` | Sí, cifrado |
+| `urbi.keys.bak` | Al lado | Versión anterior, cifrada |
+| `urbi.keyfile` | Donde elegiste | Sí, cuídalo |
+
+Variables: `URBIKEY_HOME`, `URBIKEY_VAULT`, `URBIKEY_KEYFILE`.
+
+## Formato de `urbi.keys` (v1)
+
+```
+"URBK"(4) | versión(1) | flags(1) | memoriaKiB(4) | pasadas(4) | hilos(1) | salt(16) | nonce(12) | datos(n) | tag(16)
+```
+
+La cabecera va como dato asociado de AES-GCM. Nonce nuevo en cada guardado.
+Llave = Argon2id(clave maestra, salt, secreto = SHA-256(archivo llave)).
+
+## Límites conocidos
+
+- Mientras la bóveda está abierta, los secretos viven en memoria como `string` de .NET y no se pueden borrar a mano.
+- El código del celular protege la puerta del programa, no el archivo.
+- Solo Windows (usa el portapapeles nativo y lo saca del historial Win+V).
+
+## Respaldo
+
+Guarda copia de `urbi.keys` y de `urbi.keyfile` en lugares distintos.
+Si pierdes la clave maestra o el archivo llave, no hay forma de recuperar nada.
+
+## Pruebas
+
+```powershell
+dotnet test
+```

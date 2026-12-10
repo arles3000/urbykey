@@ -1,0 +1,115 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using UrbiKey.Crypto;
+
+namespace UrbiKey.Vault;
+
+/// <summary>Bóveda abierta en memoria. Al cerrar (Dispose) borra la llave.</summary>
+public sealed class VaultSession : IDisposable
+{
+    private readonly string _path;
+    private byte[] _key;
+    private byte[] _salt;
+    private KdfParams _kdf;
+
+    public VaultData Data { get; }
+    public bool UsesKeyfile { get; private set; }
+
+    private VaultSession(string path, byte[] key, byte[] salt, KdfParams kdf, bool usesKeyfile, VaultData data)
+    {
+        _path = path;
+        _key = key;
+        _salt = salt;
+        _kdf = kdf;
+        UsesKeyfile = usesKeyfile;
+        Data = data;
+    }
+
+    public static VaultSession Create(string path, byte[] password, byte[]? keyfile, KdfParams kdf)
+    {
+        if (File.Exists(path))
+        {
+            throw new UrbiException($"Ya existe una bóveda en {path}. No la sobrescribo.");
+        }
+        var salt = VaultCrypto.NewSalt();
+        var key = KeyDerivation.DeriveKey(password, keyfile, salt, kdf);
+        var session = new VaultSession(path, key, salt, kdf, keyfile is not null, new VaultData());
+        session.Save();
+        return session;
+    }
+
+    public static bool RequiresKeyfile(string path) =>
+        VaultCrypto.ReadHeader(File.ReadAllBytes(path)).UsesKeyfile;
+
+    public static VaultSession Open(string path, byte[] password, Func<byte[]> loadKeyfile)
+    {
+        var file = File.ReadAllBytes(path);
+        var header = VaultCrypto.ReadHeader(file);
+        var keyfile = header.UsesKeyfile ? loadKeyfile() : null;
+
+        byte[] key;
+        try
+        {
+            key = KeyDerivation.DeriveKey(password, keyfile, header.Salt, header.Kdf);
+        }
+        finally
+        {
+            if (keyfile is not null)
+            {
+                CryptographicOperations.ZeroMemory(keyfile);
+            }
+        }
+
+        byte[] plaintext;
+        try
+        {
+            plaintext = VaultCrypto.Decrypt(file, key);
+        }
+        catch (AuthenticationTagMismatchException)
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw new UrbiException("No abre: clave maestra o archivo llave incorrectos, o el archivo fue modificado.");
+        }
+
+        try
+        {
+            var data = JsonSerializer.Deserialize(plaintext, VaultJsonContext.Default.VaultData)
+                       ?? throw new UrbiException("La bóveda está vacía o dañada.");
+            return new VaultSession(path, key, header.Salt, header.Kdf, header.UsesKeyfile, data);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    public void Save()
+    {
+        var plaintext = JsonSerializer.SerializeToUtf8Bytes(Data, VaultJsonContext.Default.VaultData);
+        try
+        {
+            var encrypted = VaultCrypto.Encrypt(plaintext, _key, _salt, _kdf, UsesKeyfile);
+            AtomicFile.Write(_path, encrypted);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    /// <summary>Nueva clave maestra (y nuevo salt). Borra la copia .bak vieja.</summary>
+    public void ChangePassword(byte[] newPassword, byte[]? keyfile, KdfParams kdf)
+    {
+        var salt = VaultCrypto.NewSalt();
+        var key = KeyDerivation.DeriveKey(newPassword, keyfile, salt, kdf);
+        CryptographicOperations.ZeroMemory(_key);
+        _key = key;
+        _salt = salt;
+        _kdf = kdf;
+        UsesKeyfile = keyfile is not null;
+        Save();
+        AtomicFile.DeleteBackup(_path);
+    }
+
+    public void Dispose() => CryptographicOperations.ZeroMemory(_key);
+}

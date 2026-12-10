@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UrbiKey/UrbiKey.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UrbiKey.Tests/UrbiKey.Tests.csproj" />
+  </Folder>
+</Solution>
