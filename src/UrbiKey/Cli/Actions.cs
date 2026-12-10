@@ -205,26 +205,38 @@ public static class Actions
         if (entry.Notes is not null) Console.WriteLine($"Notas:   {entry.Notes}");
     }
 
-    public static void ListEntries(VaultSession session)
+    /// <summary>Tabla numerada. Con max, muestra solo las primeras.</summary>
+    public static void ListEntries(IReadOnlyList<Entry> entries, int? max = null)
     {
-        var entries = session.Data.Entries;
         if (entries.Count == 0)
         {
-            Console.WriteLine("Tu bóveda está vacía. Guarda la primera credencial.");
+            Console.WriteLine("No hay credenciales para mostrar.");
             return;
         }
 
+        var shown = max is { } m ? entries.Take(m).ToList() : [.. entries];
         var numWidth = entries.Count.ToString().Length + 1;
-        var nameWidth = Math.Max(6, entries.Max(e => e.Name.Length));
-        var userWidth = Math.Max(7, entries.Max(e => e.User?.Length ?? 0));
-        Console.WriteLine($"{"#".PadRight(numWidth)} {"Nombre".PadRight(nameWidth)}  {"Usuario".PadRight(userWidth)}  Web");
-        Console.WriteLine($"{new string('-', numWidth)} {new string('-', nameWidth)}  {new string('-', userWidth)}  ---");
-        for (var i = 0; i < entries.Count; i++)
+        var nameWidth = Math.Max(6, shown.Max(e => e.Name.Length));
+        var userWidth = Math.Max(7, shown.Max(e => e.User?.Length ?? 0));
+        Console.WriteLine($"{"#".PadRight(numWidth)} {"Nombre".PadRight(nameWidth)}  {"Usuario".PadRight(userWidth)}  Usos  Web");
+        Console.WriteLine($"{new string('-', numWidth)} {new string('-', nameWidth)}  {new string('-', userWidth)}  ----  ---");
+        for (var i = 0; i < shown.Count; i++)
         {
-            var e = entries[i];
-            Console.WriteLine($"{(i + 1).ToString().PadRight(numWidth)} {e.Name.PadRight(nameWidth)}  {(e.User ?? "").PadRight(userWidth)}  {e.Url}");
+            var e = shown[i];
+            Console.WriteLine($"{(i + 1).ToString().PadRight(numWidth)} {e.Name.PadRight(nameWidth)}  {(e.User ?? "").PadRight(userWidth)}  {e.UseCount,4}  {e.Url}");
         }
-        Console.WriteLine($"\n{entries.Count} credencial(es).");
+
+        var hidden = entries.Count - shown.Count;
+        Console.WriteLine(hidden > 0
+            ? $"\n... y {hidden} más. Escribe parte del nombre para buscar."
+            : $"\n{entries.Count} credencial(es). Las más usadas van primero.");
+    }
+
+    /// <summary>Suma un uso y guarda, para ordenar la lista por lo que más consultas.</summary>
+    public static void RecordUse(VaultSession session, Entry entry)
+    {
+        entry.MarkUsed();
+        session.Save();
     }
 
     public static bool RemoveEntry(VaultSession session, Entry entry)

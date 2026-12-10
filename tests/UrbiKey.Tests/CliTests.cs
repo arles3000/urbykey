@@ -165,6 +165,29 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Guided_menu_search_by_text_and_count_uses()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 4 = ver; "corr" = buscar; da una sola -> la muestra
+        var (exit, output) = Run("", Master, CurrentCode(secret), "4", "corr", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Encontré: correo", output);
+        Assert.Contains("MiSecreto#1", output);
+
+        using var opened = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        Assert.Equal(1, opened.Data.Find("correo")!.UseCount);
+    }
+
+    [Fact]
+    public void Version_shows_in_banner_and_command()
+    {
+        var (_, output) = Run("version");
+        Assert.Matches(@"UrbiKey v\d+\.\d+\.\d+", output);
+    }
+
+    [Fact]
     public void Guided_menu_gives_three_tries()
     {
         CreateVaultWithTotp();

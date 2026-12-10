@@ -15,7 +15,7 @@ public sealed class Commands(CliArgs args)
         "init" => Init(),
         "add" => Add(),
         "get" => Get(),
-        "list" or "ls" => List(),
+        "list" or "ls" or "search" or "buscar" => List(),
         "remove" or "rm" => Remove(),
         "passwd" => ChangePassword(),
         "totp" => TotpCommand(),
@@ -75,7 +75,8 @@ public sealed class Commands(CliArgs args)
         Entry entry;
         using (var session = Actions.Unlock(_config))
         {
-            entry = session.Data.Find(name) ?? throw new UrbiException($"No existe '{name}'. Usa: urbikey list");
+            entry = session.Data.Find(name) ?? throw new UrbiException($"No existe '{name}'. Busca con: urbikey search {name}");
+            Actions.RecordUse(session, entry);
         }
 
         Actions.PrintEntry(entry);
@@ -90,10 +91,23 @@ public sealed class Commands(CliArgs args)
         return 0;
     }
 
+    /// <summary>list [texto] y search texto: más usadas primero; con texto, filtra.</summary>
     private int List()
     {
+        var text = args.Positional.Count > 0 ? string.Join(' ', args.Positional) : null;
+        if (args.Command == "search" && text is null)
+        {
+            throw new UrbiException("Falta el texto. Ejemplo: urbikey search correo");
+        }
+
         using var session = Actions.Unlock(_config);
-        Actions.ListEntries(session);
+        var entries = text is null ? session.Data.Ordered() : session.Data.Search(text);
+        if (entries.Count == 0 && text is not null)
+        {
+            Console.WriteLine($"No encontré nada con '{text}'.");
+            return 0;
+        }
+        Actions.ListEntries(entries);
         return 0;
     }
 
@@ -160,14 +174,14 @@ public sealed class Commands(CliArgs args)
 
     private static int Version()
     {
-        Console.WriteLine($"UrbiKey {typeof(Commands).Assembly.GetName().Version?.ToString(3)}");
+        Console.WriteLine(AppInfo.Title);
         return 0;
     }
 
     private static int Help()
     {
-        Console.WriteLine("""
-            UrbiKey - bóveda local de credenciales
+        Console.WriteLine($"""
+            {AppInfo.Title} - bóveda local de credenciales
 
             La forma fácil: haz doble clic en urbikey.exe y sigue el menú.
 
@@ -176,7 +190,8 @@ public sealed class Commands(CliArgs args)
               init [--keyfile <ruta>] [--no-keyfile]   Crea la bóveda
               add <nombre> [--gen [largo]]            Guarda una credencial (--gen la crea al azar)
               get <nombre> [--user] [--show]          Copia la clave 20 s (--user copia el usuario)
-              list                                    Lista nombres y usuarios
+              list [texto]                            Lista (las más usadas primero)
+              search <texto>                          Busca por nombre, usuario, web o notas
               remove <nombre>                         Borra una credencial
               passwd                                  Cambia la clave maestra
               totp on | off | status                  Código del celular (opcional)

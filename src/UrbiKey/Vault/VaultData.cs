@@ -14,6 +14,43 @@ public sealed class VaultData
 
     public Entry? Find(string name) =>
         Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Las más usadas primero; luego la última usada; luego por nombre.</summary>
+    public List<Entry> Ordered() =>
+        [.. Entries
+            .OrderByDescending(e => e.UseCount)
+            .ThenByDescending(e => e.LastUsed ?? DateTimeOffset.MinValue)
+            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Busca el texto en nombre, usuario, web y notas (sin importar mayúsculas ni tildes). Nunca en la clave.</summary>
+    public List<Entry> Search(string text)
+    {
+        var needle = Normalize(text);
+        return [.. Ordered().Where(e =>
+            Normalize(e.Name).Contains(needle)
+            || Normalize(e.User).Contains(needle)
+            || Normalize(e.Url).Contains(needle)
+            || Normalize(e.Notes).Contains(needle))];
+    }
+
+    private static string Normalize(string? s)
+    {
+        if (string.IsNullOrEmpty(s))
+        {
+            return "";
+        }
+        // Mapa propio: el .exe usa InvariantGlobalization y no depende de tablas del sistema.
+        return string.Concat(s.Trim().ToLowerInvariant().Select(c => c switch
+        {
+            'á' or 'à' or 'ä' or 'â' => 'a',
+            'é' or 'è' or 'ë' or 'ê' => 'e',
+            'í' or 'ì' or 'ï' or 'î' => 'i',
+            'ó' or 'ò' or 'ö' or 'ô' => 'o',
+            'ú' or 'ù' or 'ü' or 'û' => 'u',
+            'ñ' => 'n',
+            _ => c,
+        }));
+    }
 }
 
 public sealed class Entry
@@ -25,6 +62,16 @@ public sealed class Entry
     public string? Notes { get; set; }
     public DateTimeOffset Created { get; set; }
     public DateTimeOffset Updated { get; set; }
+
+    /// <summary>Veces que se copió o se vio la clave. Ordena la lista.</summary>
+    public int UseCount { get; set; }
+    public DateTimeOffset? LastUsed { get; set; }
+
+    public void MarkUsed()
+    {
+        UseCount++;
+        LastUsed = DateTimeOffset.Now;
+    }
 }
 
 [JsonSourceGenerationOptions(

@@ -15,7 +15,7 @@ public sealed class Interactive(AppConfig config)
     {
         if (!Console.IsOutputRedirected)
         {
-            Console.Title = "UrbiKey";
+            Console.Title = AppInfo.Title;
         }
 
         VaultSession? session = File.Exists(config.VaultPath) ? Welcome() : FirstTime();
@@ -194,9 +194,15 @@ public sealed class Interactive(AppConfig config)
             Banner();
             var count = session.Data.Entries.Count;
             var totp = session.Data.TotpSecret is null ? "apagado" : "activo";
-            Console.WriteLine($"Bóveda abierta | {count} credencial(es) | código del celular: {totp}\n");
+            Console.WriteLine($"Bóveda abierta | {count} credencial(es) | código del celular: {totp}");
+            var top = session.Data.Ordered().Where(e => e.UseCount > 0).Take(3).ToList();
+            if (top.Count > 0)
+            {
+                Console.WriteLine($"Más usadas: {string.Join(", ", top.Select(e => $"{e.Name} ({e.UseCount})"))}");
+            }
+            Console.WriteLine();
             Console.WriteLine("""
-                  1. Ver mis credenciales
+                  1. Ver o buscar mis credenciales
                   2. Copiar una clave
                   3. Copiar un usuario
                   4. Ver una clave en pantalla
@@ -247,11 +253,12 @@ public sealed class Interactive(AppConfig config)
         switch (key)
         {
             case '1':
-                Actions.ListEntries(session);
+                Browse(session);
                 return true;
             case '2':
                 if (PickEntry(session, "copiar la clave") is { } toCopy)
                 {
+                    Actions.RecordUse(session, toCopy);
                     Actions.CopyWithTimeout(toCopy.Secret, "Clave");
                 }
                 return true;
@@ -264,6 +271,7 @@ public sealed class Interactive(AppConfig config)
                     }
                     else
                     {
+                        Actions.RecordUse(session, withUser);
                         Actions.CopyWithTimeout(withUser.User, "Usuario");
                     }
                 }
@@ -271,6 +279,7 @@ public sealed class Interactive(AppConfig config)
             case '4':
                 if (PickEntry(session, "ver") is { } toShow)
                 {
+                    Actions.RecordUse(session, toShow);
                     Console.WriteLine();
                     Actions.PrintEntry(toShow);
                     Console.WriteLine($"Clave:   {toShow.Secret}");
@@ -354,30 +363,77 @@ public sealed class Interactive(AppConfig config)
         }
     }
 
+    private const int ListLimit = 10;
+
+    /// <summary>Opción 1: ver todas o filtrar por texto.</summary>
+    private static void Browse(VaultSession session)
+    {
+        if (session.Data.Entries.Count == 0)
+        {
+            Console.WriteLine("Tu bóveda está vacía. Usa la opción 5 para guardar una.");
+            return;
+        }
+
+        var text = ConsoleIO.ReadOptional("Texto a buscar (Enter = ver todas): ");
+        var entries = text is null ? session.Data.Ordered() : session.Data.Search(text);
+        Console.WriteLine();
+        if (entries.Count == 0)
+        {
+            Console.WriteLine($"No encontré nada con '{text}'.");
+            return;
+        }
+        Actions.ListEntries(entries);
+    }
+
+    /// <summary>
+    /// Elige una credencial: muestra las 10 más usadas y acepta número, nombre o texto a buscar.
+    /// Si la búsqueda da una sola, la toma; si da varias, muestra solo esas.
+    /// </summary>
     private static Entry? PickEntry(VaultSession session, string action)
     {
-        var entries = session.Data.Entries;
-        if (entries.Count == 0)
+        if (session.Data.Entries.Count == 0)
         {
             Console.WriteLine("Tu bóveda está vacía. Usa la opción 5 para guardar una.");
             return null;
         }
 
-        Actions.ListEntries(session);
-        var answer = ConsoleIO.ReadOptional($"\n¿Cuál quieres {action}? Escribe el número o el nombre: ");
-        if (answer is null)
+        var shown = session.Data.Ordered();
+        while (true)
         {
-            return null;
-        }
+            Actions.ListEntries(shown, ListLimit);
+            var answer = ConsoleIO.ReadOptional($"\n¿Cuál quieres {action}? Número, nombre o texto a buscar (Enter = volver): ");
+            if (answer is null)
+            {
+                return null;
+            }
 
-        var entry = int.TryParse(answer, out var n) && n >= 1 && n <= entries.Count
-            ? entries[n - 1]
-            : session.Data.Find(answer);
-        if (entry is null)
-        {
-            Console.WriteLine($"No encontré '{answer}'.");
+            var visible = Math.Min(shown.Count, ListLimit);
+            if (int.TryParse(answer, out var n) && n >= 1 && n <= visible)
+            {
+                return shown[n - 1];
+            }
+            if (session.Data.Find(answer) is { } exact)
+            {
+                return exact;
+            }
+
+            var matches = session.Data.Search(answer);
+            Console.WriteLine();
+            switch (matches.Count)
+            {
+                case 0:
+                    Console.WriteLine($"No encontré nada con '{answer}'. Intenta con otra palabra.\n");
+                    shown = session.Data.Ordered();
+                    break;
+                case 1:
+                    Console.WriteLine($"Encontré: {matches[0].Name}");
+                    return matches[0];
+                default:
+                    Console.WriteLine($"Encontré {matches.Count} con '{answer}':");
+                    shown = matches;
+                    break;
+            }
         }
-        return entry;
     }
 
     // ---------- utilidades de pantalla ----------
@@ -405,12 +461,12 @@ public sealed class Interactive(AppConfig config)
 
     private static void Banner()
     {
-        Console.WriteLine("""
-            ╔══════════════════════════════════════╗
-            ║   UrbiKey · tu bóveda de claves      ║
-            ╚══════════════════════════════════════╝
-
-            """);
+        var text = $"{AppInfo.Title} · tu bóveda de claves";
+        var line = new string('═', text.Length + 6);
+        Console.WriteLine($"╔{line}╗");
+        Console.WriteLine($"║   {text}   ║");
+        Console.WriteLine($"╚{line}╝");
+        Console.WriteLine();
     }
 
     private static void Clear()

@@ -73,6 +73,16 @@ Variables: `URBIKEY_HOME`, `URBIKEY_VAULT`, `URBIKEY_KEYFILE`.
 La cabecera va como dato asociado de AES-GCM. Nonce nuevo en cada guardado.
 Llave = Argon2id(clave maestra, salt, secreto = SHA-256(archivo llave)).
 
+## Si alguien descompila el .exe
+
+Puede ver la lógica. Eso no abre tu bóveda: la seguridad está en la clave maestra y el archivo llave, no en esconder el código.
+El `.exe` no guarda ningún secreto.
+
+El riesgo real es otro: que alguien **cambie** tu `.exe` por uno que robe la clave maestra. Para eso:
+
+- `publish.ps1` guarda `dist\urbikey.exe.sha256`. Guarda esa huella aparte y compárala con `Get-FileHash urbikey.exe`.
+- `publish.ps1 -Aot` compila a código nativo, más difícil de leer (necesita la carga C++ de Visual Studio).
+
 ## Límites conocidos
 
 - Mientras la bóveda está abierta, los secretos viven en memoria como `string` de .NET y no se pueden borrar a mano.

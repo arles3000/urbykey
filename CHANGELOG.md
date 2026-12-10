@@ -1,0 +1,20 @@
+# Cambios
+
+La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
+Sale en el banner, en el título de la ventana y con `urbikey version`.
+
+## 1.1.0 - 2026-12-10
+
+- Versión visible en el banner y en el título de la ventana.
+- Las credenciales más usadas van primero. El menú muestra las 3 más usadas.
+- Buscar por nombre, usuario, web o notas (sin importar mayúsculas ni tildes). Nunca busca dentro de la clave.
+- Al elegir una credencial: número, nombre o texto a buscar.
+- Comando `urbikey search <texto>` y `urbikey list [texto]`.
+- `publish.ps1` guarda la huella SHA-256 del `.exe` y acepta `-Aot` (código nativo).
+- Enter vacío en la clave maestra ya no rompe el programa.
+
+## 1.0.0 - 2026-12-10
+
+- Bóveda con AES-256-GCM, Argon2id y archivo llave.
+- Código del celular opcional (TOTP).
+- Menú guiado al hacer doble clic.
