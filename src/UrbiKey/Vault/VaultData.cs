@@ -25,13 +25,14 @@ public sealed class VaultData
             .ThenByDescending(e => e.LastUsed ?? DateTimeOffset.MinValue)
             .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)];
 
-    /// <summary>Busca el texto en nombre, usuario, web y notas (sin importar mayúsculas ni tildes). Nunca en la clave.</summary>
+    /// <summary>Busca el texto en nombre, usuario, correo, web y notas (sin importar mayúsculas ni tildes). Nunca en la clave.</summary>
     public List<Entry> Search(string text)
     {
         var needle = Normalize(text);
         return [.. Ordered().Where(e =>
             Normalize(e.Name).Contains(needle)
             || Normalize(e.User).Contains(needle)
+            || Normalize(e.Email).Contains(needle)
             || Normalize(e.Url).Contains(needle)
             || Normalize(e.Notes).Contains(needle))];
     }
@@ -60,6 +61,7 @@ public sealed class Entry
 {
     public string Name { get; set; } = "";
     public string? User { get; set; }
+    public string? Email { get; set; }
     public string Secret { get; set; } = "";
     public string? Url { get; set; }
     public string? Notes { get; set; }

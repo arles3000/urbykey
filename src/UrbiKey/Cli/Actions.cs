@@ -163,8 +163,11 @@ public static class Actions
         }
 
         var user = ConsoleIO.ReadOptional("Usuario (opcional, Enter para saltar): ");
+        var email = ReadValidated("Correo electrónico (opcional, ej. nombre@correo.com): ", Validation.NormalizeEmail,
+            "Ese correo no tiene un formato válido. Ejemplo: nombre@correo.com");
         var secret = askHow ? AskNewSecret(allowKeep: false)! : ReadEntrySecret(generateLength);
-        var url = ConsoleIO.ReadOptional("Página web (opcional): ");
+        var url = ReadValidated("Página web (opcional, ej. https://sitio.com): ", Validation.NormalizeUrl,
+            "Esa página web no es válida. Ejemplo: https://sitio.com o sitio.com");
         var notes = ConsoleIO.ReadOptional("Notas (opcional): ");
 
         var now = DateTimeOffset.Now;
@@ -172,12 +175,13 @@ public static class Actions
         {
             session.Data.Entries.Add(new Entry
             {
-                Name = name, User = user, Secret = secret, Url = url, Notes = notes, Created = now, Updated = now,
+                Name = name, User = user, Email = email, Secret = secret, Url = url, Notes = notes, Created = now, Updated = now,
             });
         }
         else
         {
             existing.User = user;
+            existing.Email = email;
             existing.Secret = secret;
             existing.Url = url;
             existing.Notes = notes;
@@ -200,12 +204,16 @@ public static class Actions
             throw new UrbiException($"Ya existe otra credencial llamada '{other.Name}'. Sin cambios.");
         }
         var user = KeepOrChange("Usuario", entry.User);
+        var email = KeepOrChange("Correo electrónico", entry.Email, Validation.NormalizeEmail,
+            "Ese correo no tiene un formato válido. Ejemplo: nombre@correo.com");
         var secret = AskNewSecret(allowKeep: true) ?? entry.Secret;
-        var url = KeepOrChange("Página web", entry.Url);
+        var url = KeepOrChange("Página web", entry.Url, Validation.NormalizeUrl,
+            "Esa página web no es válida. Ejemplo: https://sitio.com o sitio.com");
         var notes = KeepOrChange("Notas", entry.Notes);
 
         entry.Name = name;
         entry.User = user;
+        entry.Email = email;
         entry.Secret = secret;
         entry.Url = url;
         entry.Notes = notes;
@@ -214,15 +222,48 @@ public static class Actions
         Console.WriteLine($"\nGuardado: {name}");
     }
 
-    private static string? KeepOrChange(string label, string? current)
+    /// <summary>Enter = igual, "-" = vacío. Con normalize, repite hasta que el formato sea válido.</summary>
+    private static string? KeepOrChange(string label, string? current,
+        Func<string, string?>? normalize = null, string? error = null)
     {
-        var answer = ConsoleIO.ReadOptional($"{label} [{current ?? "vacío"}]: ");
-        return answer switch
+        while (true)
         {
-            null => current,
-            "-" => null,
-            _ => answer,
-        };
+            var answer = ConsoleIO.ReadOptional($"{label} [{current ?? "vacío"}]: ");
+            switch (answer)
+            {
+                case null:
+                    return current;
+                case "-":
+                    return null;
+            }
+            if (normalize is null)
+            {
+                return answer;
+            }
+            if (normalize(answer) is { } clean)
+            {
+                return clean;
+            }
+            Console.WriteLine($"{error} (Enter = dejar igual)");
+        }
+    }
+
+    /// <summary>Dato opcional con formato: Enter lo salta; si escribe algo, debe ser válido.</summary>
+    private static string? ReadValidated(string prompt, Func<string, string?> normalize, string error)
+    {
+        while (true)
+        {
+            var answer = ConsoleIO.ReadOptional(prompt);
+            if (answer is null)
+            {
+                return null;
+            }
+            if (normalize(answer) is { } clean)
+            {
+                return clean;
+            }
+            Console.WriteLine($"{error} (Enter = saltar)");
+        }
     }
 
     /// <summary>Pregunta cómo poner la clave y la pide enseguida. Null = dejar la que tiene.</summary>
@@ -283,6 +324,7 @@ public static class Actions
     {
         Console.WriteLine($"Nombre:  {entry.Name}");
         if (entry.User is not null) Console.WriteLine($"Usuario: {entry.User}");
+        if (entry.Email is not null) Console.WriteLine($"Correo:  {entry.Email}");
         if (entry.Url is not null) Console.WriteLine($"Web:     {entry.Url}");
         if (entry.Notes is not null) Console.WriteLine($"Notas:   {entry.Notes}");
     }

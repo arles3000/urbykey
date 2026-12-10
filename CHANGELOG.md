@@ -3,6 +3,13 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.6.0 - 2026-12-10
+
+- Nuevo dato opcional: correo electrónico, con formato validado (nombre@correo.com).
+- Página web validada: solo http o https. Si escribes "sitio.com", se guarda como "https://sitio.com/".
+- Si el formato está mal, lo vuelve a pedir; Enter lo salta.
+- La búsqueda también mira el correo.
+
 ## 1.5.0 - 2026-12-10
 
 - Cambiar datos: ahora también el nombre. Cada dato muestra el valor actual; Enter lo deja igual y "-" lo deja vacío.

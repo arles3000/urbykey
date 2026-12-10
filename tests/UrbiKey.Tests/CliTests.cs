@@ -95,7 +95,7 @@ public sealed class CliTests : IDisposable
         var keyfile = Path.Combine(_home, "usb", "urbi.keyfile");
 
         Assert.Equal(0, Run($"init --keyfile \"{keyfile}\"", Master, Master).Exit);
-        Assert.Equal(0, Run("add banco", Master, "yo", "Clave#Banco1", "Clave#Banco1", "", "").Exit);
+        Assert.Equal(0, Run("add banco", Master, "yo", "", "Clave#Banco1", "Clave#Banco1", "", "").Exit);
         var (exit, output) = Run("list", Master);
 
         Assert.Equal(0, exit);
@@ -117,7 +117,7 @@ public sealed class CliTests : IDisposable
 
         var (firstExit, firstOut) = Run("",
             "s", "1", sameFolderOption.ToString(), Master, Master, "",   // primera vez
-            "2", "correo", "jorge", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar: nombre, usuario, tipo, clave x2, web, notas, pausa
+            "2", "correo", "jorge", "", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // nombre, usuario, correo, tipo, clave x2, web, notas, pausa
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
@@ -266,7 +266,7 @@ public sealed class CliTests : IDisposable
 
         // 1 -> la 1 -> 4 cambiar: nombre nuevo, usuario igual, 1 = dejar clave, web nueva, notas "-" (vacío)
         var (exit, output) = Run("", Master, CurrentCode(secret),
-            "1", "1", "4", "Correo Personal", "", "1", "https://mail.test", "-", "", "0");
+            "1", "1", "4", "Correo Personal", "", "", "1", "https://mail.test", "-", "", "0");
 
         Assert.Equal(0, exit);
         Assert.Contains("Guardado: Correo Personal", output);
@@ -275,8 +275,29 @@ public sealed class CliTests : IDisposable
         var e = s.Data.Find("correo personal")!;
         Assert.Equal("MiSecreto#1", e.Secret);
         Assert.Equal("jorge", e.User);
-        Assert.Equal("https://mail.test", e.Url);
+        Assert.Equal("https://mail.test/", e.Url);
         Assert.Null(e.Notes);
+    }
+
+    [Fact]
+    public void Add_asks_again_on_bad_email_and_url()
+    {
+        var secret = CreateVaultWithTotp();
+
+        var (exit, output) = Run("", Master, CurrentCode(secret),
+            "2", "github", "",
+            "jorge@", "jorge@correo.com",           // correo malo, luego bueno
+            "1", "Clave#1", "Clave#1",
+            "no es web", "github.com",              // web mala, luego buena (sin https)
+            "", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Ese correo no tiene un formato válido", output);
+        Assert.Contains("Esa página web no es válida", output);
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        var e = s.Data.Find("github")!;
+        Assert.Equal("jorge@correo.com", e.Email);
+        Assert.Equal("https://github.com/", e.Url);
     }
 
     [Fact]
