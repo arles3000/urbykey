@@ -1,0 +1,367 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using UrbiKey.Crypto;
+using UrbiKey.Vault;
+
+namespace UrbiKey.Cli;
+
+/// <summary>Acciones sobre la bóveda. Las usan los comandos y el menú guiado.</summary>
+[SupportedOSPlatform("windows")]
+public static class Actions
+{
+    public const int MinMasterLength = 12;
+    public const int ClipboardSeconds = 20;
+    public const int MaxTotpTries = 3;
+
+    // ---------- crear ----------
+
+    /// <summary>Crea la bóveda, guarda la configuración y la deja abierta.</summary>
+    public static VaultSession CreateVault(AppConfig config, string? keyfilePath)
+    {
+        if (File.Exists(config.VaultPath))
+        {
+            throw new UrbiException($"Ya existe una bóveda en {config.VaultPath}.");
+        }
+
+        byte[]? keyfile = keyfilePath is null ? null : PrepareKeyfile(keyfilePath);
+        var password = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres): ", MinMasterLength);
+        VaultSession session;
+        try
+        {
+            Console.WriteLine("Creando... (unos segundos)");
+            session = VaultSession.Create(config.VaultPath, password, keyfile, KdfParams.Default);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(password);
+            if (keyfile is not null)
+            {
+                CryptographicOperations.ZeroMemory(keyfile);
+            }
+        }
+
+        config.KeyfilePath = keyfilePath;
+        config.Save();
+
+        Console.WriteLine();
+        Console.WriteLine("¡Bóveda creada!");
+        Console.WriteLine($"  Bóveda:        {config.VaultPath}");
+        Console.WriteLine($"  Archivo llave: {keyfilePath ?? "(no usa)"}");
+        Console.WriteLine();
+        Console.WriteLine("Importante:");
+        Console.WriteLine("  - Guarda copia de la bóveda y del archivo llave en lugares distintos.");
+        Console.WriteLine("  - Sin la clave maestra o sin el archivo llave no se recupera nada.");
+        return session;
+    }
+
+    private static byte[] PrepareKeyfile(string path)
+    {
+        if (File.Exists(path))
+        {
+            if (!ConsoleIO.Confirm($"Ya existe {path}. ¿Usarlo como archivo llave?"))
+            {
+                throw new UrbiException("Cancelado.");
+            }
+            return KeyDerivation.LoadKeyfile(path);
+        }
+
+        var keyfile = KeyDerivation.NewKeyfile();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, keyfile);
+        Console.WriteLine($"Archivo llave creado: {path}");
+        return keyfile;
+    }
+
+    // ---------- abrir ----------
+
+    /// <summary>Abre la bóveda. Si no se pasa la clave, la pide. La clave pasada se borra al terminar.</summary>
+    public static VaultSession Unlock(AppConfig config, byte[]? typedPassword = null)
+    {
+        var path = config.VaultPath;
+        if (!File.Exists(path))
+        {
+            throw new UrbiException($"No existe la bóveda en {path}. Créala con: urbikey init");
+        }
+
+        var password = typedPassword ?? ConsoleIO.ReadSecret("Clave maestra: ");
+        VaultSession session;
+        try
+        {
+            Console.WriteLine("Abriendo...");
+            session = VaultSession.Open(path, password, () => KeyDerivation.LoadKeyfile(config.KeyfilePath));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(password);
+        }
+
+        try
+        {
+            CheckTotp(session.Data);
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
+    private static void CheckTotp(VaultData data)
+    {
+        if (data.TotpSecret is null)
+        {
+            return;
+        }
+
+        var secret = Base32.Decode(data.TotpSecret);
+        try
+        {
+            for (var i = 0; i < MaxTotpTries; i++)
+            {
+                var code = ConsoleIO.ReadOptional("Código del celular (6 números): ") ?? "";
+                if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
+                {
+                    return;
+                }
+                Console.WriteLine("Código incorrecto.");
+            }
+            throw new UrbiException("Demasiados intentos con el código del celular.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    // ---------- credenciales ----------
+
+    /// <summary>Pide los datos y guarda. Devuelve false si el usuario no quiso reemplazar.</summary>
+    public static bool AddEntry(VaultSession session, string name, int? generateLength)
+    {
+        var existing = session.Data.Find(name);
+        if (existing is not null && !ConsoleIO.Confirm($"'{existing.Name}' ya existe. ¿Reemplazar?"))
+        {
+            Console.WriteLine("Sin cambios.");
+            return false;
+        }
+
+        var user = ConsoleIO.ReadOptional("Usuario (opcional, Enter para saltar): ");
+        var secret = ReadEntrySecret(generateLength);
+        var url = ConsoleIO.ReadOptional("Página web (opcional): ");
+        var notes = ConsoleIO.ReadOptional("Notas (opcional): ");
+
+        var now = DateTimeOffset.Now;
+        if (existing is null)
+        {
+            session.Data.Entries.Add(new Entry
+            {
+                Name = name, User = user, Secret = secret, Url = url, Notes = notes, Created = now, Updated = now,
+            });
+        }
+        else
+        {
+            existing.User = user;
+            existing.Secret = secret;
+            existing.Url = url;
+            existing.Notes = notes;
+            existing.Updated = now;
+        }
+        session.Data.Entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        session.Save();
+        Console.WriteLine($"Guardado: {name}");
+        return true;
+    }
+
+    private static string ReadEntrySecret(int? generateLength)
+    {
+        if (generateLength is { } length)
+        {
+            Console.WriteLine($"Clave generada al azar ({length} caracteres).");
+            return PasswordGenerator.Generate(length);
+        }
+
+        var bytes = ConsoleIO.ReadNewSecret("Clave a guardar: ", 1);
+        try
+        {
+            return Encoding.UTF8.GetString(bytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    public static void PrintEntry(Entry entry)
+    {
+        Console.WriteLine($"Nombre:  {entry.Name}");
+        if (entry.User is not null) Console.WriteLine($"Usuario: {entry.User}");
+        if (entry.Url is not null) Console.WriteLine($"Web:     {entry.Url}");
+        if (entry.Notes is not null) Console.WriteLine($"Notas:   {entry.Notes}");
+    }
+
+    public static void ListEntries(VaultSession session)
+    {
+        var entries = session.Data.Entries;
+        if (entries.Count == 0)
+        {
+            Console.WriteLine("Tu bóveda está vacía. Guarda la primera credencial.");
+            return;
+        }
+
+        var numWidth = entries.Count.ToString().Length + 1;
+        var nameWidth = Math.Max(6, entries.Max(e => e.Name.Length));
+        var userWidth = Math.Max(7, entries.Max(e => e.User?.Length ?? 0));
+        Console.WriteLine($"{"#".PadRight(numWidth)} {"Nombre".PadRight(nameWidth)}  {"Usuario".PadRight(userWidth)}  Web");
+        Console.WriteLine($"{new string('-', numWidth)} {new string('-', nameWidth)}  {new string('-', userWidth)}  ---");
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            Console.WriteLine($"{(i + 1).ToString().PadRight(numWidth)} {e.Name.PadRight(nameWidth)}  {(e.User ?? "").PadRight(userWidth)}  {e.Url}");
+        }
+        Console.WriteLine($"\n{entries.Count} credencial(es).");
+    }
+
+    public static bool RemoveEntry(VaultSession session, Entry entry)
+    {
+        if (!ConsoleIO.Confirm($"¿Borrar '{entry.Name}'? No se puede deshacer"))
+        {
+            Console.WriteLine("Sin cambios.");
+            return false;
+        }
+        session.Data.Entries.Remove(entry);
+        session.Save();
+        Console.WriteLine($"Borrado: {entry.Name}");
+        return true;
+    }
+
+    // ---------- portapapeles ----------
+
+    private static string? _onClipboard;
+    private static bool _cancelHooked;
+
+    /// <summary>Copia, espera 20 s (o una tecla) y borra el portapapeles.</summary>
+    public static void CopyWithTimeout(string text, string label)
+    {
+        Clipboard.SetText(text);
+        _onClipboard = text;
+        if (!_cancelHooked)
+        {
+            _cancelHooked = true;
+            Console.CancelKeyPress += (_, _) => ClearClipboard();
+        }
+
+        var canSkip = !Console.IsInputRedirected;
+        var hint = canSkip ? "cualquier tecla para borrar ya" : "Ctrl+C para borrar ya";
+        for (var tenths = ClipboardSeconds * 10; tenths > 0; tenths--)
+        {
+            if (tenths % 10 == 0)
+            {
+                Console.Write($"\r{label} copiada. Pégala donde la necesites. Se borra en {tenths / 10,2} s ({hint})  ");
+            }
+            if (canSkip && Console.KeyAvailable)
+            {
+                Console.ReadKey(intercept: true);
+                break;
+            }
+            Thread.Sleep(100);
+        }
+        ClearClipboard();
+        Console.WriteLine($"\r{label} borrada del portapapeles.".PadRight(100));
+    }
+
+    private static void ClearClipboard()
+    {
+        if (_onClipboard is { } text)
+        {
+            Clipboard.ClearIfEquals(text);
+            _onClipboard = null;
+        }
+    }
+
+    // ---------- clave maestra ----------
+
+    public static void ChangePassword(VaultSession session, AppConfig config)
+    {
+        var newPassword = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres): ", MinMasterLength);
+        byte[]? keyfile = session.UsesKeyfile ? KeyDerivation.LoadKeyfile(config.KeyfilePath) : null;
+        try
+        {
+            Console.WriteLine("Guardando...");
+            session.ChangePassword(newPassword, keyfile, KdfParams.Default);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(newPassword);
+            if (keyfile is not null)
+            {
+                CryptographicOperations.ZeroMemory(keyfile);
+            }
+        }
+        Console.WriteLine("Clave maestra cambiada. Actualiza tus copias de respaldo.");
+    }
+
+    // ---------- código del celular ----------
+
+    public static void TotpOn(VaultSession session)
+    {
+        if (session.Data.TotpSecret is not null)
+        {
+            Console.WriteLine("El código del celular ya está activo.");
+            return;
+        }
+
+        var secret = Totp.NewSecret();
+        try
+        {
+            var base32 = Base32.Encode(secret);
+            Console.WriteLine();
+            Console.WriteLine("Abre Google Authenticator o Microsoft Authenticator en tu celular:");
+            Console.WriteLine("  1. Toca '+' y elige 'Ingresar clave de configuración'.");
+            Console.WriteLine("  2. Nombre de la cuenta: UrbiKey");
+            Console.WriteLine($"  3. Clave:  {Group(base32)}");
+            Console.WriteLine("  4. Tipo:   Basada en el tiempo");
+            Console.WriteLine();
+            Console.WriteLine($"Enlace otpauth (para un lector de QR propio): {Totp.BuildUri(base32, Environment.UserName)}");
+            Console.WriteLine();
+
+            for (var i = 0; i < MaxTotpTries; i++)
+            {
+                var code = ConsoleIO.ReadOptional("Escribe el código que muestra el celular: ") ?? "";
+                if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
+                {
+                    session.Data.TotpSecret = base32;
+                    session.Save();
+                    if (!Console.IsOutputRedirected)
+                    {
+                        Console.Clear(); // quita la clave TOTP de la pantalla
+                    }
+                    Console.WriteLine("Código del celular activado. Se pedirá cada vez que abras la bóveda.");
+                    return;
+                }
+                Console.WriteLine("Código incorrecto.");
+            }
+            throw new UrbiException("No se activó. Revisa que la hora del celular y del PC estén bien.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    public static void TotpOff(VaultSession session)
+    {
+        if (session.Data.TotpSecret is null)
+        {
+            Console.WriteLine("El código del celular no está activo.");
+            return;
+        }
+        session.Data.TotpSecret = null;
+        session.Save();
+        Console.WriteLine("Código del celular desactivado. Ya puedes borrar la cuenta UrbiKey del autenticador.");
+    }
+
+    private static string Group(string text) =>
+        string.Join(' ', Enumerable.Range(0, (text.Length + 3) / 4).Select(i => text.Substring(i * 4, Math.Min(4, text.Length - i * 4))));
+}

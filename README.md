@@ -23,7 +23,18 @@ Sin la clave maestra **y** el archivo llave, `urbi.keys` no abre.
 Crea `dist\urbikey.exe` (un solo archivo, no necesita .NET) y `dist\urbi.cmd` (atajo).
 Copia esa carpeta donde quieras y agrégala al PATH de tu usuario.
 
-## Uso
+## Uso fácil: doble clic
+
+Haz doble clic en `urbikey.exe`.
+
+- **Primera vez:** te guía en 2 pasos (archivo llave y clave maestra). Si hay un USB conectado, lo ofrece primero.
+- **Día a día:** pide la clave maestra (y el código del celular si lo activaste) y abre un menú numerado.
+- En la clave maestra, escribe `?` para ver la guía.
+- El menú se cierra solo tras 5 minutos sin uso.
+
+La misma guía sale con `urbikey guia`.
+
+## Uso con comandos
 
 ```powershell
 urbikey init --keyfile E:\urbi.keyfile   # crea la bóveda; E: es el USB

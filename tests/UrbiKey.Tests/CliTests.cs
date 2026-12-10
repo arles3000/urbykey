@@ -109,6 +109,47 @@ public sealed class CliTests : IDisposable
         Assert.Contains("archivo llave", noKeyOut);
     }
 
+    [Fact]
+    public void Guided_menu_first_time_then_daily_use()
+    {
+        // Opciones del paso 1: [USBs conectados...], este PC, otra carpeta, sin archivo llave.
+        var thisPcOption = DriveInfo.GetDrives().Count(d => d.DriveType == DriveType.Removable && d.IsReady) + 1;
+
+        var (firstExit, firstOut) = Run("",
+            "s", thisPcOption.ToString(), Master, Master, "",            // primera vez
+            "5", "correo", "1", "jorge", "MiSecreto#1", "MiSecreto#1", "", "", "", // guardar
+            "0");                                                          // salir
+
+        Assert.Equal(0, firstExit);
+        Assert.Contains("primera vez", firstOut);
+        Assert.Contains("Guardado: correo", firstOut);
+        Assert.True(File.Exists(Path.Combine(_home, "urbi.keyfile")));
+
+        var (dailyExit, dailyOut) = Run("",
+            "?", "",                 // ver la guía sin gastar intento
+            Master,
+            "4", "1", "",            // ver la clave 1
+            "0");
+
+        Assert.Equal(0, dailyExit);
+        Assert.Contains("Hola de nuevo", dailyOut);
+        Assert.Contains("LA PRIMERA VEZ", dailyOut);
+        Assert.Contains("MiSecreto#1", dailyOut);
+        Assert.Contains("Bóveda cerrada", dailyOut);
+    }
+
+    [Fact]
+    public void Guided_menu_gives_three_tries()
+    {
+        CreateVaultWithTotp();
+
+        var (exit, output) = Run("", "mala-1", "", "mala-2", "", "mala-3", "");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Intento 1 de 3", output);
+        Assert.Contains("Se acabaron los intentos", output);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))

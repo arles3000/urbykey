@@ -11,22 +11,28 @@ if (!OperatingSystem.IsWindows())
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
 
+// Sin comandos (doble clic) = menú guiado.
+var guided = args.Length == 0;
+
 try
 {
-    return new Commands(new CliArgs(args)).Run();
+    var cli = new CliArgs(args);
+    return guided
+        ? new Interactive(Commands.LoadConfig(cli)).Run()
+        : new Commands(cli).Run();
 }
-catch (UrbiException ex)
+catch (Exception ex) when (ex is UrbiException or IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine($"Error: {ex.Message}");
-    return 2;
-}
-catch (IOException ex)
-{
-    Console.Error.WriteLine($"Error de archivo: {ex.Message}");
-    return 3;
-}
-catch (UnauthorizedAccessException ex)
-{
-    Console.Error.WriteLine($"Sin permiso: {ex.Message}");
-    return 3;
+    var prefix = ex switch
+    {
+        UrbiException => "Error",
+        IOException => "Error de archivo",
+        _ => "Sin permiso",
+    };
+    Console.Error.WriteLine($"{prefix}: {ex.Message}");
+    if (guided)
+    {
+        Interactive.Pause(); // que la ventana no se cierre sin leer el error
+    }
+    return ex is UrbiException ? 2 : 3;
 }
