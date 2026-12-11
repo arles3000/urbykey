@@ -7,7 +7,9 @@ namespace UrbiKey.Vault;
 /// <summary>Bóveda abierta en memoria. Al cerrar (Dispose) borra la llave.</summary>
 public sealed class VaultSession : IDisposable
 {
-    private readonly string _path;
+    private string _path;
+
+    public string Path => _path;
     private byte[] _key;
     private byte[] _salt;
     private KdfParams _kdf;
@@ -68,7 +70,7 @@ public sealed class VaultSession : IDisposable
         catch (AuthenticationTagMismatchException)
         {
             CryptographicOperations.ZeroMemory(key);
-            throw new UrbiException("No abre: clave maestra o archivo llave incorrectos, o el archivo fue modificado.");
+            throw new WrongCredentialsException("No abre: clave maestra o archivo llave incorrectos, o el archivo fue modificado.");
         }
 
         try
@@ -109,6 +111,42 @@ public sealed class VaultSession : IDisposable
         UsesKeyfile = keyfile is not null;
         Save();
         AtomicFile.DeleteBackup(_path);
+    }
+
+    /// <summary>
+    /// Guarda la bóveda en otra ruta, comprueba que se lee, y recién entonces borra la vieja y su .bak.
+    /// </summary>
+    public void MoveTo(string newPath)
+    {
+        var full = System.IO.Path.GetFullPath(newPath);
+        if (string.Equals(full, System.IO.Path.GetFullPath(_path), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UrbiException("La bóveda ya está en esa carpeta.");
+        }
+        if (File.Exists(full))
+        {
+            throw new UrbiException($"Ya hay una bóveda en {full}. No la toco.");
+        }
+
+        var oldPath = _path;
+        _path = full;
+        try
+        {
+            Save();
+            VaultCrypto.Decrypt(File.ReadAllBytes(full), _key); // prueba que la copia nueva abre
+        }
+        catch
+        {
+            _path = oldPath;
+            if (File.Exists(full))
+            {
+                File.Delete(full);
+            }
+            throw;
+        }
+
+        File.Delete(oldPath);
+        AtomicFile.DeleteBackup(oldPath);
     }
 
     public void Dispose() => CryptographicOperations.ZeroMemory(_key);

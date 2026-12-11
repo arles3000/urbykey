@@ -44,8 +44,25 @@ public static class Guia
                        Luego [1] Copiar la clave -> pégala con Ctrl+V.
                        Se borra sola a los 20 segundos.
                        Las que más usas salen primero.
-                   [2] Guardar una nueva.
+                       [3] Copia el usuario y, con Enter, la clave.
+                       [6] Ve claves anteriores (las últimas 3).
+                   [2] Guardar una nueva. Puedes ponerle un grupo
+                       (Trabajo, Bancos, VPN...).
               6. Al terminar, elige [0] Salir.
+
+            ----------------------------------------------
+             CUIDAR TUS CLAVES
+            ----------------------------------------------
+              [6] Revisar mis claves -> avisa de claves débiles,
+                  repetidas o de más de 180 días.
+              [7] Ver por grupo.
+              [8] Importar del navegador -> trae las claves de
+                  Chrome, Edge o Firefox (archivo .csv). Luego
+                  borra ese archivo: no está cifrado.
+              [9] Hacer un respaldo -> copia la bóveda y el
+                  archivo llave a un USB, con la fecha.
+              [M] Mover mis archivos -> cambia de carpeta la
+                  bóveda o el archivo llave sin perder nada.
                  Si dejas el menú quieto 5 minutos, se cierra solo.
 
             ----------------------------------------------
@@ -60,8 +77,10 @@ public static class Guia
                                           celular, escribe un código
                                           de rescate (los de papel).
                                           Cada uno sirve una vez.
-              Fallé 3 veces            -> no se borra nada. Abre
-                                          UrbiKey otra vez.
+              Fallé varias veces       -> no se borra nada. Cada
+                                          fallo hace esperar más
+                                          (5 s, 10 s, 20 s... hasta
+                                          5 min) antes de reintentar.
 
             ----------------------------------------------
              MUY IMPORTANTE

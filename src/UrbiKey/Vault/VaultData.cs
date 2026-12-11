@@ -34,7 +34,35 @@ public sealed class VaultData
             || Normalize(e.User).Contains(needle)
             || Normalize(e.Email).Contains(needle)
             || Normalize(e.Url).Contains(needle)
-            || Normalize(e.Notes).Contains(needle))];
+            || Normalize(e.Notes).Contains(needle)
+            || Normalize(e.Category).Contains(needle))];
+    }
+
+    /// <summary>Categorías usadas, sin repetir, en orden alfabético.</summary>
+    public List<string> Categories() =>
+        [.. Entries.Select(e => e.Category)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)];
+
+    public List<Entry> InCategory(string? category) =>
+        [.. Ordered().Where(e => string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase))];
+
+    /// <summary>Si el nombre ya existe, le agrega (2), (3)...</summary>
+    public string UniqueName(string name)
+    {
+        if (Find(name) is null)
+        {
+            return name;
+        }
+        for (var i = 2; ; i++)
+        {
+            var candidate = $"{name} ({i})";
+            if (Find(candidate) is null)
+            {
+                return candidate;
+            }
+        }
     }
 
     private static string Normalize(string? s)
@@ -77,6 +105,46 @@ public sealed class Entry
         UseCount++;
         LastUsed = DateTimeOffset.Now;
     }
+
+    /// <summary>Grupo opcional: Trabajo, Bancos, VPN...</summary>
+    public string? Category { get; set; }
+
+    /// <summary>Cuándo se puso la clave actual. Sirve para avisar de claves viejas.</summary>
+    public DateTimeOffset? SecretChanged { get; set; }
+
+    /// <summary>Claves anteriores, la más reciente primero. Máximo 3.</summary>
+    public List<OldSecret> History { get; set; } = [];
+
+    public const int MaxHistory = 3;
+
+    public DateTimeOffset SecretDate => SecretChanged ?? (Created == default ? Updated : Created);
+
+    /// <summary>Pone una clave nueva y guarda la anterior en el historial. Si es la misma, no hace nada.</summary>
+    public void ChangeSecret(string newSecret)
+    {
+        if (string.Equals(newSecret, Secret, StringComparison.Ordinal))
+        {
+            return;
+        }
+        if (Secret.Length > 0)
+        {
+            History.Insert(0, new OldSecret { Secret = Secret, Until = DateTimeOffset.Now });
+            if (History.Count > MaxHistory)
+            {
+                History.RemoveRange(MaxHistory, History.Count - MaxHistory);
+            }
+        }
+        Secret = newSecret;
+        SecretChanged = DateTimeOffset.Now;
+    }
+}
+
+public sealed class OldSecret
+{
+    public string Secret { get; set; } = "";
+
+    /// <summary>Hasta cuándo fue la clave en uso.</summary>
+    public DateTimeOffset Until { get; set; }
 }
 
 [JsonSourceGenerationOptions(

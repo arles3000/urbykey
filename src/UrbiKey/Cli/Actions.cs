@@ -84,6 +84,10 @@ public static class Actions
             throw new UrbiException($"No existe la bóveda en {path}. Créala con: urbikey init");
         }
 
+        if (typedPassword is null)
+        {
+            UnlockGuard.WaitIfLocked(config);
+        }
         var password = typedPassword ?? ConsoleIO.ReadSecret("Clave maestra: ");
         if (password.Length == 0)
         {
@@ -95,6 +99,11 @@ public static class Actions
             Console.WriteLine("Abriendo...");
             session = VaultSession.Open(path, password, () => KeyDerivation.LoadKeyfile(config.KeyfilePath));
         }
+        catch (WrongCredentialsException)
+        {
+            UnlockGuard.RecordFailure(config);
+            throw;
+        }
         finally
         {
             CryptographicOperations.ZeroMemory(password);
@@ -103,13 +112,18 @@ public static class Actions
         try
         {
             CheckTotp(session);
-            return session;
         }
-        catch
+        catch (Exception ex)
         {
             session.Dispose();
+            if (ex is WrongCredentialsException)
+            {
+                UnlockGuard.RecordFailure(config);
+            }
             throw;
         }
+        UnlockGuard.RecordSuccess(config);
+        return session;
     }
 
     private static void CheckTotp(VaultSession session)
@@ -139,7 +153,7 @@ public static class Actions
                 }
                 Console.WriteLine("Código incorrecto.");
             }
-            throw new UrbiException("Demasiados intentos con el código del celular. Vuelve a abrir UrbiKey para intentar de nuevo.");
+            throw new WrongCredentialsException("Demasiados intentos con el código del celular. Vuelve a abrir UrbiKey para intentar de nuevo.");
         }
         finally
         {
@@ -162,6 +176,7 @@ public static class Actions
             return false;
         }
 
+        var category = ReadCategory(session, existing?.Category, editing: false);
         var user = ConsoleIO.ReadOptional("Usuario (opcional, Enter para saltar): ");
         var email = ReadValidated("Correo electrónico (opcional, ej. nombre@correo.com): ", Validation.NormalizeEmail,
             "Ese correo no tiene un formato válido. Ejemplo: nombre@correo.com");
@@ -175,14 +190,16 @@ public static class Actions
         {
             session.Data.Entries.Add(new Entry
             {
-                Name = name, User = user, Email = email, Secret = secret, Url = url, Notes = notes, Created = now, Updated = now,
+                Name = name, Category = category, User = user, Email = email, Secret = secret, Url = url, Notes = notes,
+                Created = now, Updated = now, SecretChanged = now,
             });
         }
         else
         {
+            existing.Category = category;
             existing.User = user;
             existing.Email = email;
-            existing.Secret = secret;
+            existing.ChangeSecret(secret);
             existing.Url = url;
             existing.Notes = notes;
             existing.Updated = now;
@@ -203,6 +220,7 @@ public static class Actions
         {
             throw new UrbiException($"Ya existe otra credencial llamada '{other.Name}'. Sin cambios.");
         }
+        var category = ReadCategory(session, entry.Category, editing: true);
         var user = KeepOrChange("Usuario", entry.User);
         var email = KeepOrChange("Correo electrónico", entry.Email, Validation.NormalizeEmail,
             "Ese correo no tiene un formato válido. Ejemplo: nombre@correo.com");
@@ -212,14 +230,40 @@ public static class Actions
         var notes = KeepOrChange("Notas", entry.Notes);
 
         entry.Name = name;
+        entry.Category = category;
         entry.User = user;
         entry.Email = email;
-        entry.Secret = secret;
+        entry.ChangeSecret(secret);
         entry.Url = url;
         entry.Notes = notes;
         entry.Updated = DateTimeOffset.Now;
         session.Save();
         Console.WriteLine($"\nGuardado: {name}");
+    }
+
+    /// <summary>
+    /// Categoría opcional: número de una existente o nombre nuevo.
+    /// Al guardar, Enter = sin categoría. Al editar, Enter = igual y "-" = quitarla.
+    /// </summary>
+    private static string? ReadCategory(VaultSession session, string? current, bool editing)
+    {
+        var existing = session.Data.Categories();
+        if (existing.Count > 0)
+        {
+            var list = string.Join("  ", existing.Select((c, i) => $"{i + 1}. {c}"));
+            Console.WriteLine($"Categorías: {list}");
+        }
+        var prompt = editing
+            ? $"Categoría [{current ?? "vacío"}] (número o nombre nuevo): "
+            : "Categoría (opcional, ej. Trabajo, Bancos, VPN; número o nombre nuevo): ";
+        var answer = ConsoleIO.ReadOptional(prompt);
+        return answer switch
+        {
+            null => editing ? current : null,
+            "-" => null,
+            _ when int.TryParse(answer, out var n) && n >= 1 && n <= existing.Count => existing[n - 1],
+            _ => existing.FirstOrDefault(c => string.Equals(c, answer, StringComparison.OrdinalIgnoreCase)) ?? answer,
+        };
     }
 
     /// <summary>Enter = igual, "-" = vacío. Con normalize, repite hasta que el formato sea válido.</summary>
@@ -323,6 +367,7 @@ public static class Actions
     public static void PrintEntry(Entry entry)
     {
         Console.WriteLine($"Nombre:  {entry.Name}");
+        if (entry.Category is not null) Console.WriteLine($"Grupo:   {entry.Category}");
         if (entry.User is not null) Console.WriteLine($"Usuario: {entry.User}");
         if (entry.Email is not null) Console.WriteLine($"Correo:  {entry.Email}");
         if (entry.Url is not null) Console.WriteLine($"Web:     {entry.Url}");
@@ -342,12 +387,16 @@ public static class Actions
         var numWidth = entries.Count.ToString().Length + 1;
         var nameWidth = Math.Max(6, shown.Max(e => e.Name.Length));
         var userWidth = Math.Max(7, shown.Max(e => e.User?.Length ?? 0));
-        Console.WriteLine($"{"#".PadRight(numWidth)} {"Nombre".PadRight(nameWidth)}  {"Usuario".PadRight(userWidth)}  Usos  Web");
-        Console.WriteLine($"{new string('-', numWidth)} {new string('-', nameWidth)}  {new string('-', userWidth)}  ----  ---");
+        var withCategory = shown.Any(e => e.Category is not null);
+        var catWidth = withCategory ? Math.Max(5, shown.Max(e => e.Category?.Length ?? 0)) : 0;
+        string Cat(string? c) => withCategory ? $"{(c ?? "").PadRight(catWidth)}  " : "";
+
+        Console.WriteLine($"{"#".PadRight(numWidth)} {"Nombre".PadRight(nameWidth)}  {Cat(withCategory ? "Grupo" : null)}{"Usuario".PadRight(userWidth)}  Usos  Web");
+        Console.WriteLine($"{new string('-', numWidth)} {new string('-', nameWidth)}  {Cat(withCategory ? new string('-', catWidth) : null)}{new string('-', userWidth)}  ----  ---");
         for (var i = 0; i < shown.Count; i++)
         {
             var e = shown[i];
-            Console.WriteLine($"{(i + 1).ToString().PadRight(numWidth)} {e.Name.PadRight(nameWidth)}  {(e.User ?? "").PadRight(userWidth)}  {e.UseCount,4}  {e.Url}");
+            Console.WriteLine($"{(i + 1).ToString().PadRight(numWidth)} {e.Name.PadRight(nameWidth)}  {Cat(e.Category)}{(e.User ?? "").PadRight(userWidth)}  {e.UseCount,4}  {e.Url}");
         }
 
         var hidden = entries.Count - shown.Count;
@@ -409,6 +458,49 @@ public static class Actions
         }
         ClearClipboard();
         Console.WriteLine($"\r{label} borrada del portapapeles.".PadRight(100));
+    }
+
+    /// <summary>Copia el usuario; al presionar Enter, copia la clave (20 s). Útil para iniciar sesión.</summary>
+    public static void CopyUserThenSecret(Entry entry)
+    {
+        var user = entry.User ?? entry.Email;
+        if (user is null)
+        {
+            Console.WriteLine("Esta credencial no tiene usuario ni correo. Copio solo la clave.");
+            CopyWithTimeout(entry.Secret, "Clave");
+            return;
+        }
+
+        Clipboard.SetText(user);
+        _onClipboard = user;
+        Console.WriteLine("Paso 1: usuario copiado. Pégalo con Ctrl+V.");
+        Console.Write("Paso 2: cuando lo hayas pegado, presiona Enter para copiar la clave...");
+        Console.ReadLine();
+        ClearClipboard();
+        CopyWithTimeout(entry.Secret, "Clave");
+    }
+
+    /// <summary>Muestra las claves anteriores (sin la clave) y deja copiar una.</summary>
+    public static void ShowHistory(Entry entry)
+    {
+        if (entry.History.Count == 0)
+        {
+            Console.WriteLine("Esta credencial no tiene claves anteriores.");
+            Console.WriteLine("Se guardan las últimas 3 cada vez que cambias la clave.");
+            return;
+        }
+
+        Console.WriteLine($"Claves anteriores de '{entry.Name}' (la más reciente primero):\n");
+        for (var i = 0; i < entry.History.Count; i++)
+        {
+            var old = entry.History[i];
+            Console.WriteLine($"  {i + 1}. usada hasta {old.Until.LocalDateTime:dd/MM/yyyy HH:mm}  ({old.Secret.Length} caracteres)");
+        }
+        var answer = ConsoleIO.ReadOptional("\n¿Cuál copiar? Número (Enter = volver): ");
+        if (int.TryParse(answer, out var n) && n >= 1 && n <= entry.History.Count)
+        {
+            CopyWithTimeout(entry.History[n - 1].Secret, "Clave anterior");
+        }
     }
 
     private static void ClearClipboard()

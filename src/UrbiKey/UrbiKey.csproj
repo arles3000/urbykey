@@ -9,7 +9,7 @@
     <AssemblyName>urbikey</AssemblyName>
     <RootNamespace>UrbiKey</RootNamespace>
     <!-- Versión única de la app: banner, título de la ventana y 'urbikey version' -->
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <!-- Ícono del .exe (explorador, barra de tareas). Se regenera con scripts\make-icon.ps1 -->
     <ApplicationIcon>Assets\urbikey.ico</ApplicationIcon>
     <Product>UrbiKey</Product>
@@ -25,6 +25,13 @@
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
+    <!-- .exe más liviano: quita del runtime de .NET lo que la app no usa -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
   </PropertyGroup>
 
   <ItemGroup>

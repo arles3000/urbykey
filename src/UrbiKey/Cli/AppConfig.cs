@@ -13,6 +13,10 @@ public sealed class AppConfig
     public string VaultPath { get; set; } = DefaultVaultPath;
     public string? KeyfilePath { get; set; }
 
+    /// <summary>Intentos fallidos seguidos al abrir. Ver UnlockGuard.</summary>
+    public int FailedAttempts { get; set; }
+    public DateTimeOffset? LastFailedAt { get; set; }
+
     /// <summary>Carpeta de UrbiKey. URBIKEY_HOME la cambia (útil para pruebas o un USB).</summary>
     public static string HomeDir =>
         Environment.GetEnvironmentVariable("URBIKEY_HOME") is { Length: > 0 } custom

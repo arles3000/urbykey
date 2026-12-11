@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using UrbiKey.Crypto;
 using UrbiKey.Vault;
 
@@ -48,7 +48,7 @@ public sealed class VaultSessionTests : IDisposable
         var keyfile = KeyDerivation.NewKeyfile();
         VaultSession.Create(VaultPath, Pwd("clave-larga-123"), keyfile, Fast).Dispose();
 
-        Assert.Throws<UrbiException>(() =>
+        Assert.Throws<WrongCredentialsException>(() =>
             VaultSession.Open(VaultPath, Pwd("clave-larga-123"), KeyDerivation.NewKeyfile));
     }
 
@@ -71,7 +71,7 @@ public sealed class VaultSessionTests : IDisposable
         }
 
         Assert.False(File.Exists(AtomicFile.BackupPath(VaultPath)));
-        Assert.Throws<UrbiException>(() => VaultSession.Open(VaultPath, Pwd("clave-vieja-123"), () => []));
+        Assert.Throws<WrongCredentialsException>(() => VaultSession.Open(VaultPath, Pwd("clave-vieja-123"), () => []));
         using var opened = VaultSession.Open(VaultPath, Pwd("clave-nueva-123"), () => []);
         Assert.Equal("1", opened.Data.Find("a")?.Secret);
     }

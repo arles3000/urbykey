@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using UrbiKey.Crypto;
 using UrbiKey.Vault;
@@ -95,7 +95,7 @@ public sealed class CliTests : IDisposable
         var keyfile = Path.Combine(_home, "usb", "urbi.keyfile");
 
         Assert.Equal(0, Run($"init --keyfile \"{keyfile}\"", Master, Master).Exit);
-        Assert.Equal(0, Run("add banco", Master, "yo", "", "Clave#Banco1", "Clave#Banco1", "", "").Exit);
+        Assert.Equal(0, Run("add banco", Master, "", "yo", "", "Clave#Banco1", "Clave#Banco1", "", "").Exit);
         var (exit, output) = Run("list", Master);
 
         Assert.Equal(0, exit);
@@ -117,7 +117,7 @@ public sealed class CliTests : IDisposable
 
         var (firstExit, firstOut) = Run("",
             "s", "1", sameFolderOption.ToString(), Master, Master, "",   // primera vez
-            "2", "correo", "jorge", "", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // nombre, usuario, correo, tipo, clave x2, web, notas, pausa
+            "2", "correo", "", "jorge", "", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // nombre, usuario, correo, tipo, clave x2, web, notas, pausa
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
@@ -130,7 +130,7 @@ public sealed class CliTests : IDisposable
         var (dailyExit, dailyOut) = Run("",
             "?", "",                 // ver la guía sin gastar intento
             Master,
-            "1", "1", "3", "",       // mis credenciales -> la 1 -> ver clave
+            "1", "1", "4", "",       // mis credenciales -> la 1 -> ver clave
             "0");
 
         Assert.Equal(0, dailyExit);
@@ -172,7 +172,7 @@ public sealed class CliTests : IDisposable
         var secret = CreateVaultWithTotp();
 
         // 1 = mis credenciales; "corr" = buscar; da una sola -> 3 = ver clave
-        var (exit, output) = Run("", Master, CurrentCode(secret), "1", "corr", "3", "", "0");
+        var (exit, output) = Run("", Master, CurrentCode(secret), "1", "corr", "4", "", "0");
 
         Assert.Equal(0, exit);
         Assert.Contains("Encontré: correo", output);
@@ -207,14 +207,14 @@ public sealed class CliTests : IDisposable
         var secret = CreateVaultWithTotp();
 
         // 1 -> la 1 -> 5 borrar -> "n" no confirmar
-        Run("", Master, CurrentCode(secret), "1", "1", "5", "n", "", "0");
+        Run("", Master, CurrentCode(secret), "1", "1", "7", "n", "", "0");
         using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
         {
             Assert.NotNull(s.Data.Find("correo"));
         }
 
         // ahora sí confirmar
-        Run("", Master, CurrentCode(secret), "1", "1", "5", "s", "", "0");
+        Run("", Master, CurrentCode(secret), "1", "1", "7", "s", "", "0");
         using var after = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
         Assert.Null(after.Data.Find("correo"));
     }
@@ -266,7 +266,7 @@ public sealed class CliTests : IDisposable
 
         // 1 -> la 1 -> 4 cambiar: nombre nuevo, usuario igual, 1 = dejar clave, web nueva, notas "-" (vacío)
         var (exit, output) = Run("", Master, CurrentCode(secret),
-            "1", "1", "4", "Correo Personal", "", "", "1", "https://mail.test", "-", "", "0");
+            "1", "1", "5", "Correo Personal", "", "", "", "1", "https://mail.test", "-", "", "0");
 
         Assert.Equal(0, exit);
         Assert.Contains("Guardado: Correo Personal", output);
@@ -285,7 +285,7 @@ public sealed class CliTests : IDisposable
         var secret = CreateVaultWithTotp();
 
         var (exit, output) = Run("", Master, CurrentCode(secret),
-            "2", "github", "",
+            "2", "github", "", "",
             "jorge@", "jorge@correo.com",           // correo malo, luego bueno
             "1", "Clave#1", "Clave#1",
             "no es web", "github.com",              // web mala, luego buena (sin https)
@@ -310,7 +310,7 @@ public sealed class CliTests : IDisposable
             s.Save();
         }
 
-        var (_, output) = Run("", Master, CurrentCode(secret), "1", "correo", "4", "banco", "", "0");
+        var (_, output) = Run("", Master, CurrentCode(secret), "1", "correo", "5", "banco", "", "0");
 
         Assert.Contains("Ya existe otra credencial llamada 'banco'", output);
     }
@@ -368,6 +368,149 @@ public sealed class CliTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains("Intento 1 de 3", output);
         Assert.Contains("Se acabaron los intentos", output);
+    }
+
+    private static string OtherFolderOption() => (UsbCount() + 1).ToString();
+
+    [Fact]
+    public void Edit_with_new_secret_keeps_old_one_in_history()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 1 -> la 1 -> 5 cambiar: nombre igual, grupo "Trabajo", usuario igual, correo igual, 2 = la escribo yo
+        Run("", Master, CurrentCode(secret),
+            "1", "1", "5", "", "Trabajo", "", "", "2", "Nueva#Clave2", "Nueva#Clave2", "", "", "", "0");
+
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        var e = s.Data.Find("correo")!;
+        Assert.Equal("Nueva#Clave2", e.Secret);
+        Assert.Equal("Trabajo", e.Category);
+        Assert.Equal("MiSecreto#1", Assert.Single(e.History).Secret);
+    }
+
+    [Fact]
+    public void Menu_review_lists_weak_password()
+    {
+        var secret = CreateVaultWithTotp();
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            s.Data.Entries.Add(new Entry { Name = "wifi", Secret = "123" });
+            s.Save();
+        }
+
+        var (exit, output) = Run("", Master, CurrentCode(secret), "6", "", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Débil", output);
+        Assert.Contains("wifi", output);
+        Assert.Contains("muy corta", output);
+    }
+
+    [Fact]
+    public void Menu_browse_by_group()
+    {
+        var secret = CreateVaultWithTotp();
+        using (var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []))
+        {
+            s.Data.Find("correo")!.Category = "Trabajo";
+            s.Data.Entries.Add(new Entry { Name = "banco", Secret = "x", Category = "Bancos" });
+            s.Save();
+        }
+
+        // 7 -> grupos en orden: 1 Bancos, 2 Trabajo -> la 1 -> 4 ver clave
+        var (exit, output) = Run("", Master, CurrentCode(secret), "7", "2", "1", "4", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Trabajo (1)", output);
+        Assert.Contains("MiSecreto#1", output);
+    }
+
+    [Fact]
+    public void Menu_backup_copies_vault_and_checks_it()
+    {
+        var secret = CreateVaultWithTotp();
+        var dest = Path.Combine(_home, "respaldos");
+
+        var (exit, output) = Run("", Master, CurrentCode(secret), "9", OtherFolderOption(), dest, "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Respaldo listo", output);
+        var copy = Directory.GetFiles(Path.Combine(dest, "UrbiKey"), "urbi.keys", SearchOption.AllDirectories);
+        Assert.Equal(File.ReadAllBytes(VaultPath), File.ReadAllBytes(Assert.Single(copy)));
+    }
+
+    [Fact]
+    public void Menu_move_vault_updates_config()
+    {
+        var secret = CreateVaultWithTotp();
+        var dest = Path.Combine(_home, "nuevo");
+
+        var (exit, _) = Run("", Master, CurrentCode(secret), "M", "1", OtherFolderOption(), dest, "s", "", "0");
+
+        Assert.Equal(0, exit);
+        var moved = Path.Combine(dest, "UrbiKey", "urbi.keys");
+        Assert.True(File.Exists(moved));
+        Assert.False(File.Exists(VaultPath));
+
+        var (again, againOut) = Run("", Master, CurrentCode(secret), "0");
+        Assert.Equal(0, again);
+        Assert.Contains(moved, againOut);
+        Assert.Contains("Bóveda abierta", againOut);
+    }
+
+    [Fact]
+    public void Menu_import_from_browser_csv_and_delete_it()
+    {
+        var secret = CreateVaultWithTotp();
+        var csv = Path.Combine(_home, "Chrome Passwords.csv");
+        File.WriteAllText(csv,
+            "name,url,username,password,note\n" +
+            "github.com,https://github.com/login,jorge@correo.com,Gh#Clave1,\n" +
+            "correo,https://mail.test,jorge,MiSecreto#1,repetida? no: otra url\n" +
+            "\"Banco, S.A.\",https://banco.test,yo,\"con \"\"comillas\"\"\",\"línea1\nlínea2\"\n");
+
+        var (exit, output) = Run("", Master, CurrentCode(secret), "8", $"\"{csv}\"", "s", "s", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Nuevas:            3", output);
+        Assert.False(File.Exists(csv));
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        Assert.Equal("jorge@correo.com", s.Data.Find("github.com")!.Email);
+        Assert.Equal("con \"comillas\"", s.Data.Find("Banco, S.A.")!.Secret);
+        Assert.NotNull(s.Data.Find("correo (2)"));
+        Assert.Equal("Navegador", s.Data.Find("github.com")!.Category);
+    }
+
+    [Fact]
+    public void Failed_attempts_are_counted_and_reset()
+    {
+        CreateVaultWithTotp();
+        var configPath = Path.Combine(_home, "config.json");
+
+        Run("list", "mala-clave-1");
+        Assert.Contains("\"failedAttempts\": 1", File.ReadAllText(configPath));
+
+        // segundo fallo: el siguiente intento espera 5 s. Fallar el código del celular también cuenta.
+        Run("list", "mala-clave-2");
+        var sw = Stopwatch.StartNew();
+        var (exit, output) = Run("list", Master, "000000", "000000", "000000");
+        Assert.Equal(2, exit);
+        Assert.Contains("espera un momento", output);
+        Assert.True(sw.Elapsed >= TimeSpan.FromSeconds(4));
+        Assert.Contains("\"failedAttempts\": 3", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void Right_password_resets_failed_attempts()
+    {
+        var secret = CreateVaultWithTotp();
+        var configPath = Path.Combine(_home, "config.json");
+
+        Run("list", "mala-clave-1");
+        var (exit, _) = Run("list", Master, CurrentCode(secret));
+
+        Assert.Equal(0, exit);
+        Assert.Contains("\"failedAttempts\": 0", File.ReadAllText(configPath));
     }
 
     public void Dispose()

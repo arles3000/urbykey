@@ -3,6 +3,18 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.7.0 - 2026-12-10
+
+- [9] Respaldo con un clic: copia la bóveda (y el archivo llave, juntos o en otro lugar) a una carpeta `Respaldo_fecha`. Comprueba la copia con SHA-256.
+- [M] Mover mis archivos: mueve la bóveda o el archivo llave; comprueba la copia antes de borrar la vieja y actualiza `config.json`.
+- [6] Revisar mis claves: débiles, repetidas o de más de 180 días. Permite cambiarlas ahí mismo.
+- Copiar el usuario y luego la clave (Enter entre las dos).
+- [8] Importar del navegador (CSV de Chrome, Edge o Firefox). No repite las que ya tienes y ofrece borrar el CSV.
+- Historial: guarda las 3 claves anteriores de cada credencial.
+- Grupos (categorías) y [7] Ver por grupo. La búsqueda también mira el grupo.
+- Espera tras fallar: 5 s, 10 s, 20 s... hasta 5 min. Se reinicia al entrar bien.
+- `.exe` más liviano: de 38 MB a 11 MB (trimming del runtime de .NET).
+
 ## 1.6.1 - 2026-12-10
 
 - El `.exe` tiene el ícono del conejo (`scripts\make-icon.ps1` lo crea desde `assets\logo_square.png`).

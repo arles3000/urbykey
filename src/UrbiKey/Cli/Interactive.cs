@@ -143,7 +143,7 @@ public sealed class Interactive(AppConfig config)
         return Path.Combine(folder, AppConfig.KeyfileFileName);
     }
 
-    private static T Choose<T>(string question, List<(string Label, Func<T> Pick)> options)
+    internal static T Choose<T>(string question, List<(string Label, Func<T> Pick)> options)
     {
         Console.WriteLine(question);
         for (var i = 0; i < options.Count; i++)
@@ -162,7 +162,7 @@ public sealed class Interactive(AppConfig config)
     }
 
     /// <summary>Pide una carpeta y le agrega \UrbiKey.</summary>
-    private static string AskFolder(string example)
+    internal static string AskFolder(string example)
     {
         while (true)
         {
@@ -207,6 +207,7 @@ public sealed class Interactive(AppConfig config)
             }
             Console.WriteLine("  (¿Dudas? Escribe ? y Enter para ver la guía)\n");
 
+            UnlockGuard.WaitIfLocked(config);
             var password = ConsoleIO.ReadSecret("Clave maestra: ");
             if (password.Length == 0)
             {
@@ -266,6 +267,11 @@ public sealed class Interactive(AppConfig config)
                   3. Generar una clave segura
                   4. Código del celular (activar o apagar)
                   5. Cambiar mi clave maestra
+                  6. Revisar mis claves (débiles, repetidas, viejas)
+                  7. Ver por grupo
+                  8. Importar claves del navegador
+                  9. Hacer un respaldo
+                  M. Mover mis archivos
                   G. Guía: cómo funciona
                   0. Salir
                 """);
@@ -329,6 +335,21 @@ public sealed class Interactive(AppConfig config)
                     Actions.ChangePassword(session, config);
                 }
                 return true;
+            case '6':
+                Tools.Review(session);
+                return true;
+            case '7':
+                BrowseByCategory(session);
+                return true;
+            case '8':
+                Tools.ImportFromBrowser(session);
+                return true;
+            case '9':
+                Tools.Backup(session, config);
+                return true;
+            case 'M':
+                Tools.MoveFiles(session, config);
+                return true;
             case 'G':
             case '?':
                 Clear();
@@ -336,6 +357,31 @@ public sealed class Interactive(AppConfig config)
                 return true;
             default:
                 return false;
+        }
+    }
+
+    private static void BrowseByCategory(VaultSession session)
+    {
+        var categories = session.Data.Categories();
+        if (categories.Count == 0)
+        {
+            Console.WriteLine("Aún no tienes grupos. Ponle uno a una credencial al guardarla o cambiarla.");
+            return;
+        }
+
+        var options = categories
+            .Select(c => ($"{c} ({session.Data.InCategory(c).Count})", (Func<string?>)(() => c)))
+            .ToList();
+        var withoutGroup = session.Data.InCategory(null).Count;
+        if (withoutGroup > 0)
+        {
+            options.Add(($"Sin grupo ({withoutGroup})", () => null));
+        }
+        var chosen = Choose("¿Qué grupo?", options);
+        Console.WriteLine();
+        if (PickEntry(session, session.Data.InCategory(chosen)) is { } entry)
+        {
+            EntryMenu(session, entry);
         }
     }
 
@@ -402,7 +448,7 @@ public sealed class Interactive(AppConfig config)
     /// Un número fuera de la lista es un error (no se busca como texto).
     /// Si la búsqueda da una sola, la toma; si da varias, muestra solo esas.
     /// </summary>
-    private static Entry? PickEntry(VaultSession session)
+    private static Entry? PickEntry(VaultSession session, List<Entry>? start = null)
     {
         if (session.Data.Entries.Count == 0)
         {
@@ -410,7 +456,7 @@ public sealed class Interactive(AppConfig config)
             return null;
         }
 
-        var shown = session.Data.Ordered();
+        var shown = start ?? session.Data.Ordered();
         while (true)
         {
             Actions.ListEntries(shown, ListLimit);
@@ -466,9 +512,11 @@ public sealed class Interactive(AppConfig config)
 
               1. Copiar la clave
               2. Copiar el usuario
-              3. Ver la clave en pantalla
-              4. Cambiar sus datos
-              5. Borrarla
+              3. Copiar el usuario y luego la clave
+              4. Ver la clave en pantalla
+              5. Cambiar sus datos
+              6. Ver claves anteriores
+              7. Borrarla
               0. Volver
             """);
         Console.Write("¿Qué quieres hacer? ");
@@ -485,7 +533,7 @@ public sealed class Interactive(AppConfig config)
             case '2':
                 if (entry.User is null)
                 {
-                    Console.WriteLine("Esta credencial no tiene usuario. Puedes ponerle uno con la opción 4.");
+                    Console.WriteLine("Esta credencial no tiene usuario. Puedes ponerle uno con la opción 5.");
                     break;
                 }
                 Actions.RecordUse(session, entry);
@@ -493,13 +541,20 @@ public sealed class Interactive(AppConfig config)
                 break;
             case '3':
                 Actions.RecordUse(session, entry);
+                Actions.CopyUserThenSecret(entry);
+                break;
+            case '4':
+                Actions.RecordUse(session, entry);
                 Console.WriteLine($"Clave: {entry.Secret}");
                 Console.WriteLine("\n(Se borra de la pantalla al volver al menú)");
                 break;
-            case '4':
+            case '5':
                 Actions.EditEntry(session, entry);
                 break;
-            case '5':
+            case '6':
+                Actions.ShowHistory(entry);
+                break;
+            case '7':
                 Actions.RemoveEntry(session, entry);
                 break;
             default:
