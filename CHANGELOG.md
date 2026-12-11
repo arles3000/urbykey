@@ -3,6 +3,10 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.1 - 2026-12-11
+
+- El color de fondo ahora cambia con Ctrl+T. Una T sola ya no hace nada, para no cambiarlo sin querer.
+
 ## 1.9.0 - 2026-12-11
 
 - 6 colores de fondo: Crema (nuevo por defecto), Azul niebla, Gris perla, Verde salvia, Blanco y Oscuro.

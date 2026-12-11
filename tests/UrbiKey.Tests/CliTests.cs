@@ -519,12 +519,17 @@ public sealed class CliTests : IDisposable
         var secret = CreateVaultWithTotp();
         var configPath = Path.Combine(_home, "config.json");
 
-        // crema (por defecto) -> azul -> gris
-        var (_, first) = Run("", Master, CurrentCode(secret), "T", "", "0");
+        // Una T sola no cambia nada
+        Run("", Master, CurrentCode(secret), "T", "0");
+        Assert.True(!File.Exists(configPath) || !File.ReadAllText(configPath).Contains("\"themeName\": \"azul\""));
+
+        // Ctrl+T: crema (por defecto) -> azul -> gris
+        const string CtrlT = "\u0014";
+        var (_, first) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
         Assert.Contains("Fondo: Azul niebla", first);
         Assert.Contains("\"themeName\": \"azul\"", File.ReadAllText(configPath));
 
-        var (_, second) = Run("", Master, CurrentCode(secret), "T", "", "0");
+        var (_, second) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
         Assert.Contains("Fondo: Gris perla", second);
         Assert.Contains("\"themeName\": \"gris\"", File.ReadAllText(configPath));
     }

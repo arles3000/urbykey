@@ -11,6 +11,9 @@ public sealed class Interactive(AppConfig config)
     private static readonly TimeSpan IdleLock = TimeSpan.FromMinutes(5);
     private const int MaxUnlockTries = 3;
 
+    /// <summary>Lo que llega al presionar Ctrl+T. Una T sola ya no hace nada, para no cambiar el color sin querer.</summary>
+    private const char CtrlT = '\u0014';
+
     public int Run()
     {
         if (!Console.IsOutputRedirected)
@@ -48,7 +51,7 @@ public sealed class Interactive(AppConfig config)
         config.Save();
         Theme.Apply(next.Id);
         var names = string.Join(" -> ", Theme.All.Select(t => t.Id == next.Id ? $"[{t.Label}]" : t.Label));
-        Console.WriteLine($"Fondo: {next.Label}. Presiona T otra vez para el siguiente.");
+        Console.WriteLine($"Fondo: {next.Label}. Presiona Ctrl+T otra vez para el siguiente.");
         Console.WriteLine(names);
     }
 
@@ -290,7 +293,7 @@ public sealed class Interactive(AppConfig config)
                   8. Importar claves del navegador
                   9. Hacer un respaldo
                   M. Mover mis archivos
-                  T. Cambiar color de fondo
+                  Ctrl+T. Cambiar color de fondo
                   G. Guía: cómo funciona
                   0. Salir
                 """);
@@ -304,7 +307,7 @@ public sealed class Interactive(AppConfig config)
                 Pause();
                 return;
             }
-            Console.WriteLine(key);
+            Console.WriteLine(key == CtrlT ? "Ctrl+T" : key.ToString());
             Console.WriteLine();
 
             if (key == '0')
@@ -369,7 +372,7 @@ public sealed class Interactive(AppConfig config)
             case 'M':
                 Tools.MoveFiles(session, config);
                 return true;
-            case 'T':
+            case CtrlT:
                 ToggleTheme();
                 return true;
             case 'G':
