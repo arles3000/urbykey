@@ -96,27 +96,39 @@ public sealed class Interactive(AppConfig config)
             return null;
         }
 
-        Clear();
-        Banner();
-        Console.WriteLine("PASO 1 de 3: bóveda (el archivo con tus claves cifradas)\n");
-        var vaultDir = ChooseVaultFolder();
-        config.VaultPath = Path.Combine(vaultDir, AppConfig.VaultFileName);
+        VaultSession session;
+        try
+        {
+            Clear();
+            Banner();
+            Console.WriteLine("PASO 1 de 3: bóveda (el archivo con tus claves cifradas)\n");
+            var vaultDir = ChooseVaultFolder();
+            config.VaultPath = Path.Combine(vaultDir, AppConfig.VaultFileName);
 
-        Clear();
-        Banner();
-        Console.WriteLine("PASO 2 de 3: archivo llave (la segunda llave para abrir)\n");
-        Console.WriteLine($"Tu bóveda va en: {vaultDir}\n");
-        var keyfilePath = ChooseKeyfile(vaultDir);
+            Clear();
+            Banner();
+            Console.WriteLine("PASO 2 de 3: archivo llave (la segunda llave para abrir)\n");
+            Console.WriteLine($"Tu bóveda va en: {vaultDir}\n");
+            var keyfilePath = ChooseKeyfile(vaultDir);
 
-        Clear();
-        Banner();
-        Console.WriteLine("PASO 3 de 3: clave maestra\n");
-        Console.WriteLine($"  Bóveda:        {config.VaultPath}");
-        Console.WriteLine($"  Archivo llave: {keyfilePath ?? "(no usa)"}\n");
-        Console.WriteLine("Elige una frase larga que recuerdes. Ejemplo: MiPerro-Come-3-Arepas!");
-        Console.WriteLine("No se ve mientras escribes (salen asteriscos). Es normal.\n");
+            Clear();
+            Banner();
+            Console.WriteLine("PASO 3 de 3: clave maestra\n");
+            Console.WriteLine($"  Bóveda:        {config.VaultPath}");
+            Console.WriteLine($"  Archivo llave: {keyfilePath ?? "(no usa)"}\n");
+            Console.WriteLine("Elige una frase larga que recuerdes. Ejemplo: MiPerro-Come-3-Arepas!");
+            Console.WriteLine("No se ve mientras escribes (salen asteriscos). Es normal.\n");
 
-        var session = Actions.CreateVault(config, keyfilePath);
+            session = Actions.CreateVault(config, keyfilePath);
+        }
+        catch (CancelledException)
+        {
+            // "0. Salir" o Enter en algún paso: la bóveda no se creó ni se guardó la configuración.
+            Console.WriteLine("\nNo se creó la bóveda. Cuando quieras, vuelve a abrir urbikey.exe.");
+            Pause();
+            return null;
+        }
+
         try
         {
             Console.WriteLine();
@@ -137,14 +149,14 @@ public sealed class Interactive(AppConfig config)
         var options = new List<(string Label, Func<string> Pick)>
         {
             ($"En Documentos: {AppConfig.DefaultDataDir}  <- recomendado", () => AppConfig.DefaultDataDir),
-            ("En otra carpeta que yo escribo", () => AskFolder("D:\\Respaldos")),
+            ("En otra carpeta que yo escribo", () => AskFolder("D:\\Respaldos", "salir")),
         };
-        var folder = Choose("¿Dónde guardo la bóveda?", options);
+        var folder = Choose("¿Dónde guardo la bóveda?", options, "Salir");
 
         while (File.Exists(Path.Combine(folder, AppConfig.VaultFileName)))
         {
             Console.WriteLine($"\nYa hay una bóveda en {folder}. No la toco. Elige otra carpeta.");
-            folder = AskFolder("D:\\Respaldos");
+            folder = AskFolder("D:\\Respaldos", "salir");
         }
         Directory.CreateDirectory(folder);
         return folder;
@@ -165,14 +177,14 @@ public sealed class Interactive(AppConfig config)
             options.Add(($"En el USB {label}: {dir}  <- recomendado", () => dir));
         }
         options.Add(($"En la misma carpeta de la bóveda: {vaultDir}  <- menos seguro", () => vaultDir));
-        options.Add(("En otra carpeta que yo escribo", () => AskFolder("E:\\")));
+        options.Add(("En otra carpeta que yo escribo", () => AskFolder("E:\\", "salir")));
         options.Add(("Sin archivo llave, solo clave maestra  <- no recomendado", () => null));
 
         if (usbs.Count == 0)
         {
             Console.WriteLine("No veo ningún USB conectado. Si tienes uno, conéctalo y abre UrbiKey otra vez.\n");
         }
-        var folder = Choose("¿Dónde guardo el archivo llave?", options);
+        var folder = Choose("¿Dónde guardo el archivo llave?", options, "Salir");
         if (folder is null)
         {
             return null;
@@ -181,33 +193,43 @@ public sealed class Interactive(AppConfig config)
         return Path.Combine(folder, AppConfig.KeyfileFileName);
     }
 
-    internal static T Choose<T>(string question, List<(string Label, Func<T> Pick)> options)
+    /// <summary>
+    /// Lista numerada. Siempre tiene "0. Volver": 0 o Enter lanzan <see cref="CancelledException"/>
+    /// (quien llama todavía no cambió nada). back cambia la palabra, p. ej. "Salir" en la primera vez.
+    /// </summary>
+    internal static T Choose<T>(string question, List<(string Label, Func<T> Pick)> options, string back = "Volver")
     {
         Console.WriteLine(question);
         for (var i = 0; i < options.Count; i++)
         {
             Console.WriteLine($"  {i + 1}. {options[i].Label}");
         }
+        Console.WriteLine($"  0. {back}");
+        var word = back.ToLowerInvariant();
         while (true)
         {
-            var answer = ConsoleIO.ReadOptional("\nEscribe el número: ");
+            var answer = ConsoleIO.ReadOptional($"\nEscribe el número (0 o Enter = {word}): ");
+            if (answer is null or "0")
+            {
+                throw new CancelledException();
+            }
             if (int.TryParse(answer, out var n) && n >= 1 && n <= options.Count)
             {
                 return options[n - 1].Pick();
             }
-            Console.WriteLine("Número no válido.");
+            Console.WriteLine($"Número no válido. Elige entre 1 y {options.Count}, o 0 para {word}.");
         }
     }
 
-    /// <summary>Pide una carpeta y le agrega \UrbiKey.</summary>
-    internal static string AskFolder(string example)
+    /// <summary>Pide una carpeta y le agrega \UrbiKey. Enter solo = volver (<see cref="CancelledException"/>).</summary>
+    internal static string AskFolder(string example, string back = "volver")
     {
         while (true)
         {
-            var path = ConsoleIO.ReadOptional($"Carpeta (ej. {example}). Adentro se crea la carpeta UrbiKey: ");
+            var path = ConsoleIO.ReadOptional($"Carpeta (ej. {example}). Adentro se crea la carpeta UrbiKey (Enter = {back}): ");
             if (path is null)
             {
-                continue;
+                throw new CancelledException();
             }
             try
             {
@@ -337,6 +359,10 @@ public sealed class Interactive(AppConfig config)
                 {
                     continue;
                 }
+            }
+            catch (CancelledException)
+            {
+                continue; // "0. Volver" o Enter: directo al menú, sin "Presiona Enter"
             }
             catch (UrbiException ex)
             {

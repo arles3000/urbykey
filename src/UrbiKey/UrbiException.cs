@@ -7,6 +7,12 @@ public class UrbiException(string message) : Exception(message);
 public sealed class WrongCredentialsException(string message) : UrbiException(message);
 
 /// <summary>
+/// La persona eligió "0. Volver" (o Enter) en una pregunta. Nada se guardó todavía: el menú guiado
+/// la atrapa y vuelve al menú principal sin mostrar error.
+/// </summary>
+public sealed class CancelledException() : UrbiException("Cancelado. No se hizo ningún cambio.");
+
+/// <summary>
 /// Pasaron 5 minutos sin uso con la bóveda abierta (ver Cli/IdleWatch).
 /// No hereda de UrbiException a propósito: los menús atrapan UrbiException y seguirían como si nada.
 /// Esta sube hasta donde se abrió la bóveda, que la cierra.

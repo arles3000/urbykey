@@ -72,12 +72,16 @@ public static class ConsoleIO
         }
     }
 
-    /// <summary>Pide el secreto dos veces y revisa que coincidan.</summary>
+    /// <summary>Pide el secreto dos veces y revisa que coincidan. Enter sin escribir nada = volver (CancelledException).</summary>
     public static byte[] ReadNewSecret(string prompt, int minLength)
     {
         while (true)
         {
             var first = ReadSecret(prompt);
+            if (first.Length == 0)
+            {
+                throw new CancelledException();
+            }
             var second = ReadSecret("Repítela: ");
             var same = CryptographicOperations.FixedTimeEquals(first, second);
             CryptographicOperations.ZeroMemory(second);

@@ -26,7 +26,7 @@ public static class Actions
         }
 
         byte[]? keyfile = keyfilePath is null ? null : PrepareKeyfile(keyfilePath);
-        var password = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres): ", MinMasterLength);
+        var password = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres, Enter = volver): ", MinMasterLength);
         VaultSession session;
         try
         {
@@ -339,14 +339,28 @@ public static class Actions
         {
             Console.WriteLine($"  {i + 1}. {options[i]}");
         }
+        Console.WriteLine("  0. Volver sin guardar");
 
+        // Al editar, Enter deja la clave igual (como en el resto de la edición); al guardar una nueva, Enter = volver.
+        var prompt = allowKeep
+            ? "Escribe el número (Enter = dejar la que tiene, 0 = volver): "
+            : "Escribe el número (0 o Enter = volver): ";
         while (true)
         {
-            var answer = ConsoleIO.ReadOptional("Escribe el número: ");
+            var answer = ConsoleIO.ReadOptional(prompt);
+            if (answer is null && allowKeep)
+            {
+                Console.WriteLine();
+                return null;
+            }
+            if (answer is null or "0")
+            {
+                throw new CancelledException(); // todavía no se cambió nada: AddEntry y EditEntry guardan al final
+            }
             var index = int.TryParse(answer, out var n) ? n - 1 : -1;
             if (index < 0 || index >= options.Count)
             {
-                Console.WriteLine("Número no válido.");
+                Console.WriteLine($"Número no válido. Elige entre 1 y {options.Count}, o 0 para volver.");
                 continue;
             }
 
@@ -370,7 +384,7 @@ public static class Actions
             return PasswordGenerator.Generate(length);
         }
 
-        var bytes = ConsoleIO.ReadNewSecret("Clave a guardar: ", 1);
+        var bytes = ConsoleIO.ReadNewSecret("Clave a guardar (Enter = volver): ", 1);
         try
         {
             return Encoding.UTF8.GetString(bytes);
@@ -576,7 +590,7 @@ public static class Actions
 
     public static void ChangePassword(VaultSession session, AppConfig config)
     {
-        var newPassword = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres): ", MinMasterLength);
+        var newPassword = ConsoleIO.ReadNewSecret($"Nueva clave maestra (mín. {MinMasterLength} caracteres, Enter = volver): ", MinMasterLength);
         byte[]? keyfile = session.UsesKeyfile ? KeyDerivation.LoadKeyfile(config.KeyfilePath) : null;
         try
         {

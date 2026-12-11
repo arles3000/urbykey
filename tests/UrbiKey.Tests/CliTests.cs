@@ -632,6 +632,76 @@ public sealed class CliTests : IDisposable
         Assert.Contains("correo", againOut);
     }
 
+    private static int CountOf(string text, string part) => text.Split(part).Length - 1;
+
+    [Fact]
+    public void Zero_in_a_list_goes_back_to_the_menu()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 9 respaldo -> "0. Volver" -> menú -> 0 salir. Sin "Presiona Enter" en medio.
+        var (exit, output) = Run("", Master, CurrentCode(secret), "9", "0", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("0. Volver", output);
+        Assert.Equal(2, CountOf(output, "Elige una opción"));
+        Assert.DoesNotContain("Número no válido", output);
+        Assert.DoesNotContain("Respaldo listo", output);
+    }
+
+    [Fact]
+    public void Enter_alone_in_a_list_also_goes_back()
+    {
+        var secret = CreateVaultWithTotp();
+
+        var (exit, output) = Run("", Master, CurrentCode(secret), "M", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(2, CountOf(output, "Elige una opción"));
+        Assert.True(File.Exists(VaultPath)); // no movió nada
+    }
+
+    [Fact]
+    public void Going_back_while_adding_saves_nothing()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 2 guardar -> nombre, grupo, usuario, correo -> "¿La clave?" 0 = volver -> menú -> 0 salir
+        var (exit, output) = Run("", Master, CurrentCode(secret), "2", "nueva", "", "", "", "0", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("0. Volver sin guardar", output);
+        Assert.DoesNotContain("Guardado: nueva", output);
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
+        Assert.Null(s.Data.Find("nueva"));
+    }
+
+    [Fact]
+    public void Enter_at_new_master_password_cancels_the_change()
+    {
+        var secret = CreateVaultWithTotp();
+
+        // 5 cambiar clave maestra -> s -> Enter sin escribir = volver -> menú -> 0 salir
+        var (exit, output) = Run("", Master, CurrentCode(secret), "5", "s", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("Clave maestra cambiada", output);
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []); // la de antes sigue sirviendo
+        Assert.NotNull(s.Data.Find("correo"));
+    }
+
+    [Fact]
+    public void First_time_can_be_left_with_zero()
+    {
+        var (exit, output) = Run("", "s", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("0. Salir", output);
+        Assert.Contains("No se creó la bóveda", output);
+        Assert.False(File.Exists(Path.Combine(_home, "UrbiKey", "urbi.keys")));
+        Assert.False(File.Exists(Path.Combine(_home, "config.json")));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))

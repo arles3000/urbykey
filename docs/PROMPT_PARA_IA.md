@@ -8,7 +8,7 @@ UrbiKey es una **bóveda local de credenciales para Windows**: una app de consol
 
 - Ruta: `C:\Users\Europa\Documents\Trabajo\Personales\UrbiKey`
 - Repo git local (rama `master`), con un tag por versión (`v1.0.0` ... `v1.9.2`).
-- Versión actual: **1.9.3**. Se cambia solo en `<Version>` de `src/UrbiKey/UrbiKey.csproj` y se anota en `CHANGELOG.md`.
+- Versión actual: **1.9.4**. Se cambia solo en `<Version>` de `src/UrbiKey/UrbiKey.csproj` y se anota en `CHANGELOG.md`.
 - Pruebas: 118 (xUnit), todas pasan.
 
 ## Cómo se usa
@@ -71,7 +71,7 @@ Menú principal: 1 Mis credenciales (buscar/elegir) · 2 Guardar nueva · 3 Gene
 
 Dentro de una credencial: 1 Copiar clave · 2 Copiar usuario · 3 Usuario y luego clave · 4 Ver clave · 5 Cambiar datos · 6 Claves anteriores (últimas 3) · 7 Borrar · 0 Volver.
 
-Otros: lista ordenada por más usadas; búsqueda sin mayúsculas ni tildes (nunca dentro de la clave); número fuera de rango no se busca como texto; cierre tras 5 min sin uso en cualquier pantalla; 6 temas (crema por defecto).
+Otros: lista ordenada por más usadas; búsqueda sin mayúsculas ni tildes (nunca dentro de la clave); número fuera de rango no se busca como texto; cierre tras 5 min sin uso en cualquier pantalla; toda lista numerada tiene "0. Volver" (0 o Enter = volver sin guardar, `CancelledException`; el menú vuelve directo); 6 temas (crema por defecto).
 
 ## Preferencias del dueño (respétalas)
 

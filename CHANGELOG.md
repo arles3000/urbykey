@@ -3,6 +3,16 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.4 - 2026-12-11
+
+- Toda lista numerada tiene "0. Volver": 0 o Enter solo vuelven al menú sin guardar nada
+  (respaldo, mover archivos, ver por grupo). En la primera vez dice "0. Salir".
+- "Escribe la carpeta": Enter solo = volver (antes volvía a preguntar para siempre).
+- "¿La clave?" al guardar una credencial: 0 o Enter = volver sin guardar. Al editar, Enter deja la clave igual y 0 = volver.
+- "Clave a guardar" y "Nueva clave maestra": Enter sin escribir nada = volver.
+- El respaldo pregunta los dos destinos antes de copiar: volver a mitad no deja una copia a medias.
+- "Número no válido" ahora dice entre qué números elegir.
+
 ## 1.9.3 - 2026-12-11
 
 - El cierre por 5 minutos sin uso ahora funciona en cualquier pantalla, no solo en el menú principal.

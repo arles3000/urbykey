@@ -129,19 +129,24 @@ public static class Tools
             Console.WriteLine();
         }
 
+        // Primero se preguntan los dos destinos y después se copia: si eliges "0. Volver" no queda un respaldo a medias.
         var stamp = $"Respaldo_{DateTime.Now:yyyy-MM-dd_HHmm}";
         var vaultDir = Path.Combine(ChooseDestination("¿Dónde guardo la copia de la bóveda?"), stamp);
-        var copies = new List<string> { CopyVerified(session.Path, vaultDir, AppConfig.VaultFileName) };
-
+        string? keyDir = null;
         if (withKeyfile && mode != 2)
         {
-            var keyDir = mode == 3
+            keyDir = mode == 3
                 ? vaultDir
                 : Path.Combine(ChooseDestination("\n¿Dónde guardo la copia del archivo llave? (otro lugar)"), stamp);
             if (mode == 1 && string.Equals(keyDir, vaultDir, StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("Elegiste el mismo lugar. Igual los copio, pero es menos seguro.");
             }
+        }
+
+        var copies = new List<string> { CopyVerified(session.Path, vaultDir, AppConfig.VaultFileName) };
+        if (keyDir is not null)
+        {
             copies.Add(CopyVerified(config.KeyfilePath!, keyDir, AppConfig.KeyfileFileName));
         }
 
@@ -193,8 +198,7 @@ public static class Tools
         {
             ("La bóveda", () => 1),
             ("El archivo llave", () => 2),
-            ("Nada, volver", () => 0),
-        });
+        }); // "0. Volver" lo agrega Choose
         Console.WriteLine();
         switch (what)
         {

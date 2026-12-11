@@ -49,6 +49,8 @@ public static class Guia
                    [2] Guardar una nueva. Puedes ponerle un grupo
                        (Trabajo, Bancos, VPN...).
               6. Al terminar, elige [0] Salir.
+              ¿Te arrepentiste? En cualquier lista escribe 0
+              (o Enter solo) para volver al menú sin guardar.
 
             ----------------------------------------------
              CUIDAR TUS CLAVES
