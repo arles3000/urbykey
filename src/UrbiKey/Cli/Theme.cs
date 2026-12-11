@@ -33,6 +33,9 @@ internal static class Theme
         }
         Console.BackgroundColor = light ? ConsoleColor.White : ConsoleColor.Black;
         Console.ForegroundColor = light ? ConsoleColor.Black : ConsoleColor.Gray;
+        // Cambia el fondo "por defecto" de Windows Terminal (OSC 11). Así, al maximizar,
+        // la parte nueva de la ventana también sale clara. Solo escribe texto; no toca la ventana.
+        Console.Write(light ? "\u001b]11;rgb:f2/f2/f2\u001b\\" : "\u001b]111\u001b\\");
         Console.Clear();
     }
 
@@ -42,6 +45,7 @@ internal static class Theme
         {
             return;
         }
+        Console.Write("\u001b]111\u001b\\"); // fondo por defecto como estaba
         Console.ForegroundColor = _originalFg;
         Console.BackgroundColor = _originalBg;
     }

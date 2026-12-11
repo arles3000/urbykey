@@ -3,6 +3,10 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.8.4 - 2026-12-11
+
+- Al maximizar Windows Terminal, la parte nueva de la ventana ya sale clara (vuelve OSC 11, sin tocar la ventana).
+
 ## 1.8.3 - 2026-12-11
 
 - Se quita todo lo que tocaba la ventana (maximizar y color del borde). Vuelve el comportamiento estable de la 1.8.0.
