@@ -85,7 +85,7 @@ r.italic = True
 
 p = doc.add_paragraph()
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("Versión 1.7.0")
+r = p.add_run("Versión 1.9.2")
 r.font.size = Pt(10)
 r.font.color.rgb = RGBColor(0x60, 0x60, 0x60)
 
@@ -122,6 +122,8 @@ table([
     ["Respaldo con un clic", "Copia la bóveda y el archivo llave, juntos o en lugares distintos, a una carpeta con la fecha. Comprueba que la copia sea idéntica."],
     ["Mover mis archivos", "Cambia de carpeta la bóveda o el archivo llave. Comprueba la copia antes de borrar la vieja."],
     ["Espera tras fallar", "Cada intento fallido hace esperar más antes del siguiente: 5 s, 10 s, 20 s... hasta 5 minutos."],
+    ["Colores de fondo", "6 fondos suaves para la vista: Crema (por defecto), Azul niebla, Gris perla, Verde salvia, Blanco y Oscuro. Ctrl+T cambia al siguiente, incluso al escribir la clave maestra, y se recuerda para la próxima vez."],
+    ["Logo e ícono", "El conejo de UrbiKey aparece en colores al abrir y como ícono del .exe."],
     ["Código del celular", "Paso extra opcional con Google o Microsoft Authenticator. Se activa escaneando un QR y funciona sin internet."],
     ["Códigos de rescate", "8 códigos de un solo uso, en papel, para entrar si pierdes el celular."],
     ["Dónde guardar", "Eliges la carpeta de la bóveda y la del archivo llave, juntas o separadas."],
@@ -201,8 +203,8 @@ table([
     ["Tecnología", "C# / .NET 10"],
     ["Cifrado", "AES-256-GCM + Argon2id"],
     ["Doble factor", "TOTP (RFC 6238), compatible con Google y Microsoft Authenticator"],
-    ["Pruebas", "104 pruebas automáticas"],
-    ["Versión", "1.7.0"],
+    ["Pruebas", "106 pruebas automáticas"],
+    ["Versión", "1.9.2"],
 ], header=False, widths=[Cm(4.5), Cm(12)])
 
 doc.add_heading("Importante", level=2)
