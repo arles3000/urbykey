@@ -63,7 +63,8 @@ public static class Guia
                   archivo llave a un USB, con la fecha.
               [M] Mover mis archivos -> cambia de carpeta la
                   bóveda o el archivo llave sin perder nada.
-                 Si dejas el menú quieto 5 minutos, se cierra solo.
+                 Si lo dejas quieto 5 minutos, en cualquier
+                 pantalla, se cierra solo y borra la pantalla.
 
             ----------------------------------------------
              SI ALGO FALLA
@@ -73,7 +74,10 @@ public static class Guia
               "No encuentro el archivo
                llave"                  -> conecta el USB.
               "Código incorrecto"      -> revisa la hora del celular.
-              Perdí el celular         -> donde pide el código del
+              "Ese código ya se usó"   -> cada código del celular
+                                          sirve una vez: espera el
+                                          siguiente (cambia cada 30 s).
+              Perdí el celular        -> donde pide el código del
                                           celular, escribe un código
                                           de rescate (los de papel).
                                           Cada uno sirve una vez.

@@ -8,8 +8,8 @@ UrbiKey es una **bóveda local de credenciales para Windows**: una app de consol
 
 - Ruta: `C:\Users\Europa\Documents\Trabajo\Personales\UrbiKey`
 - Repo git local (rama `master`), con un tag por versión (`v1.0.0` ... `v1.9.2`).
-- Versión actual: **1.9.2**. Se cambia solo en `<Version>` de `src/UrbiKey/UrbiKey.csproj` y se anota en `CHANGELOG.md`.
-- Pruebas: 106 (xUnit), todas pasan.
+- Versión actual: **1.9.3**. Se cambia solo en `<Version>` de `src/UrbiKey/UrbiKey.csproj` y se anota en `CHANGELOG.md`.
+- Pruebas: 118 (xUnit), todas pasan.
 
 ## Cómo se usa
 
@@ -26,10 +26,11 @@ UrbiKey es una **bóveda local de credenciales para Windows**: una app de consol
 | Llave | Argon2id (`Konscious.Security.Cryptography.Argon2`): 64 MiB, 3 pasadas, 4 hilos, salt 16 B |
 | Segundo factor real | Archivo llave (64 B al azar). Entra como `KnownSecret = SHA-256(archivo llave)` en Argon2id |
 | Cabecera | `"URBK"(4) | versión(1) | flags(1) | memKiB(4) | pasadas(4) | hilos(1) | salt(16) | nonce(12)` = 43 B, va como **dato asociado** de GCM |
-| TOTP | RFC 6238, 6 dígitos / 30 s, Google o Microsoft Authenticator vía QR. **Solo controla la puerta del programa, no cifra el archivo** |
+| TOTP | RFC 6238, 6 dígitos / 30 s, Google o Microsoft Authenticator vía QR. **Solo controla la puerta del programa, no cifra el archivo**. Cada código sirve una vez (`TotpLastStep` en la bóveda) |
 | Códigos de rescate | 8 códigos `XXXX-XXXX` de un solo uso; se guarda solo su SHA-256 dentro de la bóveda |
 | Espera tras fallar | 5 s, 10 s, 20 s… hasta 5 min (`Cli/UnlockGuard.cs`), contador en `config.json` |
-| Portapapeles | Se borra a los 20 s y se marca para no entrar al historial Win+V ni a la nube |
+| Portapapeles | Se borra a los 20 s, con Ctrl+C, al cerrar la ventana (SIGHUP) o al apagar (SIGTERM); se marca para no entrar al historial Win+V ni a la nube |
+| Inactividad | 5 min sin teclas con la bóveda abierta, en cualquier pantalla: `Cli/IdleWatch.cs` mete un Enter y la lectura lanza `IdleTimeoutException` (no hereda de `UrbiException`) |
 | Guardado | Atómico (`.tmp` + `File.Replace`), deja `urbi.keys.bak` cifrado |
 
 Reglas: nunca inventar cifrado propio; nunca guardar la clave maestra en disco; nunca imprimir secretos en logs ni en errores; borrar buffers con `CryptographicOperations.ZeroMemory`; el error de clave/llave/código incorrecto es `WrongCredentialsException`.
@@ -38,7 +39,7 @@ Reglas: nunca inventar cifrado propio; nunca guardar la clave maestra en disco; 
 
 | Archivo | Dónde | Contenido |
 |---|---|---|
-| `config.json` | `%USERPROFILE%\.urbikey\` (o `URBIKEY_HOME`) | Solo rutas, tema e intentos fallidos. **Nada secreto** |
+| `config.json` | `%USERPROFILE%\.urbikey\` (o `URBIKEY_HOME`) | Solo rutas, tema e intentos fallidos. **Nada secreto**. Guardado atómico con `config.json.bak`; `URBIKEY_VAULT`/`--vault` no se graban (salvo al crear) |
 | `urbi.keys` | Elegido al inicio (sugerido `Documentos\UrbiKey`) | La bóveda cifrada |
 | `urbi.keyfile` | Elegido al inicio (ideal un USB) | El archivo llave |
 
@@ -70,7 +71,7 @@ Menú principal: 1 Mis credenciales (buscar/elegir) · 2 Guardar nueva · 3 Gene
 
 Dentro de una credencial: 1 Copiar clave · 2 Copiar usuario · 3 Usuario y luego clave · 4 Ver clave · 5 Cambiar datos · 6 Claves anteriores (últimas 3) · 7 Borrar · 0 Volver.
 
-Otros: lista ordenada por más usadas; búsqueda sin mayúsculas ni tildes (nunca dentro de la clave); número fuera de rango no se busca como texto; cierre tras 5 min sin uso; 6 temas (crema por defecto).
+Otros: lista ordenada por más usadas; búsqueda sin mayúsculas ni tildes (nunca dentro de la clave); número fuera de rango no se busca como texto; cierre tras 5 min sin uso en cualquier pantalla; 6 temas (crema por defecto).
 
 ## Preferencias del dueño (respétalas)
 

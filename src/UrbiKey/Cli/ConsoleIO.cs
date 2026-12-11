@@ -18,7 +18,7 @@ public static class ConsoleIO
         if (Console.IsInputRedirected)
         {
             // Algunas tuberías mandan una marca BOM al inicio; no es parte de la clave.
-            var line = (Console.ReadLine() ?? "").TrimStart('\uFEFF');
+            var line = (ReadLineWatched() ?? "").TrimStart('\uFEFF');
             return Encoding.UTF8.GetBytes(line);
         }
 
@@ -45,6 +45,7 @@ public static class ConsoleIO
                 if (allowCtrlT && key.Key == ConsoleKey.T && key.Modifiers.HasFlag(ConsoleModifiers.Control))
                 {
                     Console.WriteLine();
+                    IdleWatch.AfterInput();
                     return [CtrlTMarker];
                 }
                 if (char.IsControl(key.KeyChar))
@@ -62,6 +63,7 @@ public static class ConsoleIO
                 Console.Write('*');
             }
             Console.WriteLine();
+            IdleWatch.AfterInput(); // si el Enter lo puso el reloj de inactividad, corta aquí
             return Encoding.UTF8.GetBytes(buffer, 0, length);
         }
         finally
@@ -99,14 +101,25 @@ public static class ConsoleIO
     public static string? ReadOptional(string prompt)
     {
         Console.Write(prompt);
-        var line = Console.ReadLine()?.TrimStart('\uFEFF').Trim();
+        var line = ReadLineWatched()?.TrimStart('\uFEFF').Trim();
         return string.IsNullOrEmpty(line) ? null : line;
     }
 
     public static bool Confirm(string prompt)
     {
         Console.Write($"{prompt} (s/n): ");
-        var answer = Console.ReadLine()?.Trim().ToLowerInvariant();
+        var answer = ReadLineWatched()?.Trim().ToLowerInvariant();
         return answer is "s" or "si" or "sí" or "y" or "yes";
+    }
+
+    /// <summary>Espera Enter. Con la bóveda abierta, a los 5 minutos sin uso corta (ver IdleWatch).</summary>
+    public static void WaitForEnter() => ReadLineWatched();
+
+    /// <summary>Toda lectura de línea pasa por aquí para que el cierre por inactividad funcione en cualquier pantalla.</summary>
+    private static string? ReadLineWatched()
+    {
+        var line = Console.ReadLine();
+        IdleWatch.AfterInput();
+        return line;
     }
 }

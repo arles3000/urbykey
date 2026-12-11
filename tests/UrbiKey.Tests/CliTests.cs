@@ -13,7 +13,9 @@ public sealed class CliTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "urbikey-cli-" + Guid.NewGuid().ToString("N"));
     private string VaultPath => Path.Combine(_home, "urbi.keys");
 
-    private (int Exit, string Out) Run(string args, params string[] input)
+    private (int Exit, string Out) Run(string args, params string[] input) => RunWithEnv([], args, input);
+
+    private (int Exit, string Out) RunWithEnv(Dictionary<string, string> env, string args, params string[] input)
     {
         var psi = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "urbikey.exe"), args)
         {
@@ -25,6 +27,10 @@ public sealed class CliTests : IDisposable
             StandardErrorEncoding = Encoding.UTF8,
         };
         psi.Environment["URBIKEY_HOME"] = _home;
+        foreach (var (name, value) in env)
+        {
+            psi.Environment[name] = value;
+        }
         using var p = Process.Start(psi)!;
         foreach (var line in input)
         {
@@ -51,8 +57,25 @@ public sealed class CliTests : IDisposable
         return secret;
     }
 
-    private static string CurrentCode(byte[] secret) =>
-        Totp.Compute(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / Totp.StepSeconds);
+    private void CreateVaultWithoutTotp()
+    {
+        using var s = VaultSession.Create(VaultPath, Encoding.UTF8.GetBytes(Master), null, Fast);
+        s.Data.Entries.Add(new Entry { Name = "correo", User = "jorge", Secret = "MiSecreto#1" });
+        s.Save();
+    }
+
+    private long _lastStep = long.MinValue;
+
+    /// <summary>
+    /// Código del celular válido y sin usar. Desde 1.9.3 cada código sirve una sola vez, así que cada llamada da
+    /// el siguiente paso de 30 s (dentro del margen de ±1). Alcanza para dos aperturas seguidas en la misma prueba.
+    /// </summary>
+    private string CurrentCode(byte[] secret)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / Totp.StepSeconds;
+        _lastStep = Math.Max(now, _lastStep + 1);
+        return Totp.Compute(secret, _lastStep);
+    }
 
     [Fact]
     public void Opens_with_right_phone_code()
@@ -516,20 +539,21 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Menu_T_toggles_theme_and_saves_it()
     {
-        var secret = CreateVaultWithTotp();
+        // Sin código del celular: son 3 aperturas seguidas y cada código sirve una sola vez.
+        CreateVaultWithoutTotp();
         var configPath = Path.Combine(_home, "config.json");
 
         // Una T sola no cambia nada
-        Run("", Master, CurrentCode(secret), "T", "0");
+        Run("", Master, "T", "0");
         Assert.True(!File.Exists(configPath) || !File.ReadAllText(configPath).Contains("\"themeName\": \"azul\""));
 
         // Ctrl+T: crema (por defecto) -> azul -> gris
         const string CtrlT = "\u0014";
-        var (_, first) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
+        var (_, first) = Run("", Master, CtrlT, "", "0");
         Assert.Contains("fondo: Azul niebla", first);
         Assert.Contains("\"themeName\": \"azul\"", File.ReadAllText(configPath));
 
-        var (_, second) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
+        var (_, second) = Run("", Master, CtrlT, "", "0");
         Assert.Contains("fondo: Gris perla", second);
         Assert.Contains("\"themeName\": \"gris\"", File.ReadAllText(configPath));
     }
@@ -546,6 +570,66 @@ public sealed class CliTests : IDisposable
         Assert.DoesNotContain("Intento 1 de 3", output);
         Assert.Contains("fondo: Gris perla", output);
         Assert.Contains("\"themeName\": \"gris\"", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void Phone_code_works_only_once()
+    {
+        var secret = CreateVaultWithTotp();
+        var code = CurrentCode(secret);
+
+        Assert.Equal(0, Run("list", Master, code).Exit);
+        var (exit, output) = Run("list", Master, code, code, code);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("Ese código ya se usó", output);
+        Assert.DoesNotContain("correo", output);
+    }
+
+    [Fact]
+    public void Paths_from_env_or_options_are_not_saved_in_config()
+    {
+        CreateVaultWithTotp();
+        var other = Path.Combine(_home, "otra", "urbi.keys");
+        Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        using (VaultSession.Create(other, Encoding.UTF8.GetBytes(Master), null, Fast))
+        {
+        }
+        var env = new Dictionary<string, string> { ["URBIKEY_VAULT"] = other };
+        var configPath = Path.Combine(_home, "config.json");
+
+        // Fallar la clave graba el contador en config.json: antes grababa también la ruta de la variable o de --vault.
+        RunWithEnv(env, "list", "mala-clave-1");
+        Run($"list --vault \"{other}\"", "mala-clave-2");
+        Assert.Contains("\"failedAttempts\": 2", File.ReadAllText(configPath));
+        Assert.DoesNotContain("otra", File.ReadAllText(configPath));
+
+        // La variable sí manda en esa ejecución: abre la otra bóveda (vacía, sin código del celular).
+        var (exit, output) = RunWithEnv(env, "list", Master);
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("correo", output);
+        Assert.DoesNotContain("otra", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void Damaged_config_uses_backup_or_explains()
+    {
+        var secret = CreateVaultWithTotp();
+        var configPath = Path.Combine(_home, "config.json");
+        File.WriteAllText(configPath, "{ esto no es json");
+
+        var (exit, output) = Run("list", Master, CurrentCode(secret));
+        Assert.Equal(2, exit);
+        Assert.Contains("está dañado", output);
+        Assert.Contains(configPath, output);
+        Assert.DoesNotContain("Error inesperado", output);
+
+        // Con la copia anterior sana al lado, la usa y abre normal.
+        File.WriteAllText(configPath + ".bak", "{}");
+        var (again, againOut) = Run("list", Master, CurrentCode(secret));
+        Assert.Equal(0, again);
+        Assert.Contains("Usé la copia anterior", againOut);
+        Assert.Contains("correo", againOut);
     }
 
     public void Dispose()

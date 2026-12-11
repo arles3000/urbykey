@@ -8,7 +8,6 @@ namespace UrbiKey.Cli;
 [SupportedOSPlatform("windows")]
 public sealed class Interactive(AppConfig config)
 {
-    private static readonly TimeSpan IdleLock = TimeSpan.FromMinutes(5);
     private const int MaxUnlockTries = 3;
 
     /// <summary>Lo que llega al presionar Ctrl+T. Una T sola ya no hace nada, para no cambiar el color sin querer.</summary>
@@ -38,8 +37,20 @@ public sealed class Interactive(AppConfig config)
             Thread.Sleep(1200);
             return 0;
         }
+        catch (IdleTimeoutException ex)
+        {
+            // La bóveda ya se cerró (using) al subir la excepción. Se borra lo que quede en pantalla y en el portapapeles.
+            IdleWatch.Stop();
+            Actions.ClearClipboard();
+            Clear();
+            Console.WriteLine(ex.Message);
+            IdleWatch.DrainInput();
+            Pause();
+            return 0;
+        }
         finally
         {
+            IdleWatch.Stop();
             Theme.Restore();
         }
     }
@@ -106,9 +117,17 @@ public sealed class Interactive(AppConfig config)
         Console.WriteLine("No se ve mientras escribes (salen asteriscos). Es normal.\n");
 
         var session = Actions.CreateVault(config, keyfilePath);
-        Console.WriteLine();
-        Console.WriteLine("Ya estás dentro. Desde el menú puedes guardar tu primera clave.");
-        Pause();
+        try
+        {
+            Console.WriteLine();
+            Console.WriteLine("Ya estás dentro. Desde el menú puedes guardar tu primera clave.");
+            Pause();
+        }
+        catch
+        {
+            session.Dispose(); // p. ej. 5 minutos sin uso aquí: no dejar la llave en memoria
+            throw;
+        }
         return session;
     }
 
@@ -303,14 +322,7 @@ public sealed class Interactive(AppConfig config)
                 """);
             Console.Write("Elige una opción: ");
 
-            var key = ReadMenuKey();
-            if (key is null)
-            {
-                Clear();
-                Console.WriteLine("Bóveda cerrada por 5 minutos sin uso.");
-                Pause();
-                return;
-            }
+            var key = ReadMenuKey(); // a los 5 minutos sin uso lanza IdleTimeoutException (la atrapa Run)
             Console.WriteLine(key == CtrlT ? "Ctrl+T" : key.ToString());
             Console.WriteLine();
 
@@ -321,7 +333,7 @@ public sealed class Interactive(AppConfig config)
 
             try
             {
-                if (!Handle(session, char.ToUpperInvariant(key.Value)))
+                if (!Handle(session, char.ToUpperInvariant(key)))
                 {
                     continue;
                 }
@@ -596,25 +608,27 @@ public sealed class Interactive(AppConfig config)
 
     // ---------- utilidades de pantalla ----------
 
-    /// <summary>Espera una tecla. Null si pasaron 5 minutos sin uso.</summary>
-    private static char? ReadMenuKey()
+    /// <summary>Espera una tecla. Con la bóveda abierta, a los 5 minutos sin uso lanza IdleTimeoutException.</summary>
+    private static char ReadMenuKey()
     {
         if (Console.IsInputRedirected)
         {
             var line = Console.ReadLine();
+            IdleWatch.AfterInput();
             return string.IsNullOrEmpty(line) ? '0' : line.Trim().TrimStart('\uFEFF')[0];
         }
 
-        var deadline = DateTime.UtcNow + IdleLock;
-        while (DateTime.UtcNow < deadline)
+        while (true)
         {
+            IdleWatch.ThrowIfExpired();
             if (Console.KeyAvailable)
             {
-                return Console.ReadKey(intercept: true).KeyChar;
+                var key = Console.ReadKey(intercept: true).KeyChar;
+                IdleWatch.AfterInput();
+                return key;
             }
             Thread.Sleep(100);
         }
-        return null;
     }
 
     private static void Banner()
@@ -638,6 +652,6 @@ public sealed class Interactive(AppConfig config)
     public static void Pause()
     {
         Console.Write("\nPresiona Enter para continuar...");
-        Console.ReadLine();
+        ConsoleIO.WaitForEnter(); // con la bóveda abierta no espera para siempre: ver IdleWatch
     }
 }

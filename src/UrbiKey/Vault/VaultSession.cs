@@ -73,16 +73,27 @@ public sealed class VaultSession : IDisposable
             throw new WrongCredentialsException("No abre: clave maestra o archivo llave incorrectos, o el archivo fue modificado.");
         }
 
+        VaultData? data;
         try
         {
-            var data = JsonSerializer.Deserialize(plaintext, VaultJsonContext.Default.VaultData)
-                       ?? throw new UrbiException("La bóveda está vacía o dañada.");
-            return new VaultSession(path, key, header.Salt, header.Kdf, header.UsesKeyfile, data);
+            data = JsonSerializer.Deserialize(plaintext, VaultJsonContext.Default.VaultData);
+        }
+        catch (JsonException)
+        {
+            data = null;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(plaintext);
         }
+
+        if (data is null)
+        {
+            CryptographicOperations.ZeroMemory(key); // no dejar la llave en memoria si no se va a usar
+            throw new UrbiException(
+                $"La bóveda abrió, pero su contenido está dañado. Usa la copia anterior ({System.IO.Path.GetFileName(AtomicFile.BackupPath(path))}) o un respaldo.");
+        }
+        return new VaultSession(path, key, header.Salt, header.Kdf, header.UsesKeyfile, data);
     }
 
     public void Save()

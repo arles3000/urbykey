@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
@@ -42,7 +43,9 @@ public static class Actions
         }
 
         config.KeyfilePath = keyfilePath;
+        config.KeepCurrentPaths(); // al crear, las rutas de esta vez (aunque vengan de --vault o variables) quedan guardadas
         config.Save();
+        IdleWatch.Start();
 
         Console.WriteLine();
         Console.WriteLine("¡Bóveda creada!");
@@ -109,6 +112,8 @@ public static class Actions
             CryptographicOperations.ZeroMemory(password);
         }
 
+        // Desde aquí la bóveda está descifrada en memoria: cuenta el cierre por inactividad (también en el código del celular).
+        IdleWatch.Start();
         try
         {
             CheckTotp(session);
@@ -116,6 +121,10 @@ public static class Actions
         catch (Exception ex)
         {
             session.Dispose();
+            if (ex is not IdleTimeoutException)
+            {
+                IdleWatch.Stop();
+            }
             if (ex is WrongCredentialsException)
             {
                 UnlockGuard.RecordFailure(config);
@@ -140,8 +149,16 @@ public static class Actions
             for (var i = 0; i < MaxTotpTries; i++)
             {
                 var code = ConsoleIO.ReadOptional("Código del celular (6 números) o código de rescate: ") ?? "";
-                if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
+                var now = DateTimeOffset.UtcNow;
+                if (Totp.Match(secret, code, now) is { } step)
                 {
+                    if (Totp.AlreadyUsed(step, data.TotpLastStep, now))
+                    {
+                        Console.WriteLine("Ese código ya se usó. Espera a que el celular muestre uno nuevo.");
+                        continue;
+                    }
+                    data.TotpLastStep = step;
+                    session.Save(); // ese código ya no sirve
                     return;
                 }
                 if (RecoveryCodes.TryUse(data.RecoveryCodeHashes, code))
@@ -428,18 +445,48 @@ public static class Actions
     // ---------- portapapeles ----------
 
     private static string? _onClipboard;
-    private static bool _cancelHooked;
+    private static bool _exitHooked;
+
+    /// <summary>Se guardan para que no las recoja el recolector de basura (eso las desactivaría).</summary>
+    private static readonly List<PosixSignalRegistration> ExitSignals = [];
+
+    /// <summary>Pone el texto en el portapapeles y se asegura de borrarlo aunque se cierre el programa.</summary>
+    private static void PutOnClipboard(string text)
+    {
+        HookExit();
+        Clipboard.SetText(text);
+        Volatile.Write(ref _onClipboard, text);
+    }
+
+    /// <summary>
+    /// Borra el portapapeles si el programa se cierra antes de los 20 s:
+    /// Ctrl+C, la X de la ventana (SIGHUP = CTRL_CLOSE_EVENT en Windows) o apagar / cerrar sesión (SIGTERM).
+    /// </summary>
+    private static void HookExit()
+    {
+        if (_exitHooked)
+        {
+            return;
+        }
+        _exitHooked = true;
+        Console.CancelKeyPress += (_, _) => ClearClipboardOnExit();
+        foreach (var signal in new[] { PosixSignal.SIGHUP, PosixSignal.SIGTERM })
+        {
+            try
+            {
+                ExitSignals.Add(PosixSignalRegistration.Create(signal, _ => ClearClipboardOnExit()));
+            }
+            catch (PlatformNotSupportedException)
+            {
+                // Sin esa señal en este sistema: queda Ctrl+C y la cuenta de 20 s.
+            }
+        }
+    }
 
     /// <summary>Copia, espera 20 s (o una tecla) y borra el portapapeles.</summary>
     public static void CopyWithTimeout(string text, string label)
     {
-        Clipboard.SetText(text);
-        _onClipboard = text;
-        if (!_cancelHooked)
-        {
-            _cancelHooked = true;
-            Console.CancelKeyPress += (_, _) => ClearClipboard();
-        }
+        PutOnClipboard(text);
 
         var canSkip = !Console.IsInputRedirected;
         var hint = canSkip ? "cualquier tecla para borrar ya" : "Ctrl+C para borrar ya";
@@ -471,11 +518,10 @@ public static class Actions
             return;
         }
 
-        Clipboard.SetText(user);
-        _onClipboard = user;
+        PutOnClipboard(user);
         Console.WriteLine("Paso 1: usuario copiado. Pégalo con Ctrl+V.");
         Console.Write("Paso 2: cuando lo hayas pegado, presiona Enter para copiar la clave...");
-        Console.ReadLine();
+        ConsoleIO.WaitForEnter(); // si fueron 5 minutos sin uso, corta aquí y no copia la clave
         ClearClipboard();
         CopyWithTimeout(entry.Secret, "Clave");
     }
@@ -503,12 +549,26 @@ public static class Actions
         }
     }
 
-    private static void ClearClipboard()
+    /// <summary>Borra el portapapeles si todavía tiene lo que copió UrbiKey.</summary>
+    public static void ClearClipboard()
     {
-        if (_onClipboard is { } text)
+        if (Volatile.Read(ref _onClipboard) is { } text)
         {
             Clipboard.ClearIfEquals(text);
-            _onClipboard = null;
+            Interlocked.CompareExchange(ref _onClipboard, null, text);
+        }
+    }
+
+    /// <summary>Al cerrarse el programa no hay a quién mostrarle un error: si el portapapeles está ocupado, se sigue.</summary>
+    private static void ClearClipboardOnExit()
+    {
+        try
+        {
+            ClearClipboard();
+        }
+        catch (UrbiException)
+        {
+            // Otro programa tiene el portapapeles abierto; no se puede hacer más al cerrar.
         }
     }
 
@@ -564,9 +624,10 @@ public static class Actions
             for (var i = 0; i < MaxTotpTries; i++)
             {
                 var code = ConsoleIO.ReadOptional("Escribe el código que muestra el celular: ") ?? "";
-                if (Totp.Verify(secret, code, DateTimeOffset.UtcNow))
+                if (Totp.Match(secret, code, DateTimeOffset.UtcNow) is { } step)
                 {
                     session.Data.TotpSecret = base32;
+                    session.Data.TotpLastStep = step; // el de la activación tampoco sirve para entrar
                     var codes = ReplaceRecoveryCodes(session);
                     if (!Console.IsOutputRedirected)
                     {
@@ -594,6 +655,7 @@ public static class Actions
             return;
         }
         session.Data.TotpSecret = null;
+        session.Data.TotpLastStep = null;
         session.Data.RecoveryCodeHashes.Clear();
         session.Save();
         Console.WriteLine("Código del celular desactivado. Ya puedes borrar la cuenta UrbiKey del autenticador.");
@@ -623,7 +685,7 @@ public static class Actions
         Console.WriteLine("No los guardes en este PC ni en el celular. No se vuelven a mostrar.");
         Console.WriteLine("Si los pierdes, crea nuevos desde la opción 4 (los viejos dejan de servir).");
         Console.Write("\nCuando los tengas anotados, presiona Enter...");
-        Console.ReadLine();
+        ConsoleIO.WaitForEnter(); // si pasan 5 minutos, se cierra y se borran de la pantalla
         if (!Console.IsOutputRedirected)
         {
             Theme.Clear(); // que no queden en pantalla

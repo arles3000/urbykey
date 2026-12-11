@@ -10,6 +10,9 @@ public sealed class VaultData
     /// <summary>Secreto TOTP en Base32. Null = sin código del celular.</summary>
     public string? TotpSecret { get; set; }
 
+    /// <summary>Paso de 30 s del último código del celular aceptado. Ese código y los anteriores ya no sirven.</summary>
+    public long? TotpLastStep { get; set; }
+
     /// <summary>SHA-256 de los códigos de rescate que quedan sin usar.</summary>
     public List<string> RecoveryCodeHashes { get; set; } = [];
 

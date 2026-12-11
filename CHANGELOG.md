@@ -3,6 +3,21 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.3 - 2026-12-11
+
+- El cierre por 5 minutos sin uso ahora funciona en cualquier pantalla, no solo en el menú principal.
+  Antes, después de "Ver la clave en pantalla" (o cualquier opción) el "Presiona Enter" esperaba para siempre
+  con la clave a la vista. Ahora se cierra la bóveda, se borra la pantalla y el portapapeles.
+- Si se cierra la ventana con la X (o se apaga el PC) durante los 20 s, el portapapeles también se borra.
+  Antes solo se borraba con Ctrl+C. Aplica también al usuario copiado en "usuario y luego clave".
+- `URBIKEY_VAULT`, `URBIKEY_KEYFILE`, `--vault` y `--keyfile` ya no se quedan grabadas en `config.json`
+  al fallar la clave, cambiar el color o mover archivos. Mandan solo en esa ejecución (salvo al crear la bóveda).
+- `config.json` se guarda sin riesgo de quedar a medias y deja `config.json.bak`. Si está dañado se usa esa copia;
+  si tampoco sirve, el error dice qué archivo es en vez de "Error inesperado".
+- Cada código del celular sirve una sola vez (se guarda el último usado dentro de la bóveda).
+  Si la hora del PC se atrasa, no bloquea la entrada.
+- Si la bóveda abre pero su contenido está dañado: error claro y la llave se borra de la memoria.
+
 ## 1.9.2 - 2026-12-11
 
 - Ctrl+T ya no se queda en "Presiona Enter": vuelve directo al menú, así se puede presionar varias veces seguidas.

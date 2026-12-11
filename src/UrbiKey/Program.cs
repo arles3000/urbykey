@@ -21,8 +21,21 @@ try
         ? new Interactive(Commands.LoadConfig(cli)).Run()
         : new Commands(cli).Run();
 }
+catch (IdleTimeoutException ex)
+{
+    // Modo comandos (el menú guiado la atrapa antes). La bóveda ya se cerró al subir la excepción.
+    IdleWatch.Stop();
+    Actions.ClearClipboard();
+    if (!Console.IsOutputRedirected)
+    {
+        Theme.Clear(); // p. ej. los códigos de rescate que estaban en pantalla
+    }
+    Console.Error.WriteLine(ex.Message);
+    return 5;
+}
 catch (Exception ex) when (ex is UrbiException or IOException or UnauthorizedAccessException)
 {
+    IdleWatch.Stop(); // que la pausa de abajo no corte por inactividad
     var prefix = ex switch
     {
         UrbiException => "Error",
@@ -39,6 +52,7 @@ catch (Exception ex) when (ex is UrbiException or IOException or UnauthorizedAcc
 catch (Exception ex)
 {
     // Error no esperado: mensaje corto, sin traza (la traza puede mostrar rutas o datos).
+    IdleWatch.Stop();
     Console.Error.WriteLine($"Error inesperado ({ex.GetType().Name}). Cierra y vuelve a abrir UrbiKey.");
     if (guided)
     {

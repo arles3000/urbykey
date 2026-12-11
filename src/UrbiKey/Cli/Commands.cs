@@ -30,14 +30,7 @@ public sealed class Commands(CliArgs args)
     public static AppConfig LoadConfig(CliArgs args)
     {
         var config = AppConfig.Load();
-        if (args.Get("--vault") is { } vault)
-        {
-            config.VaultPath = vault;
-        }
-        if (args.Get("--keyfile") is { } keyfile)
-        {
-            config.KeyfilePath = keyfile;
-        }
+        config.UseForThisRun(args.Get("--vault"), args.Get("--keyfile")); // no se graban en config.json
         return config;
     }
 

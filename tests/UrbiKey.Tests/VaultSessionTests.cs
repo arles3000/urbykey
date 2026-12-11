@@ -102,6 +102,23 @@ public sealed class VaultSessionTests : IDisposable
         Assert.Contains(p, c => !char.IsLetterOrDigit(c));
     }
 
+    [Theory]
+    [InlineData("esto no es json")]
+    [InlineData("null")]
+    public void Damaged_content_gives_clear_error(string content)
+    {
+        // Cifrado bien (abre con la clave correcta), pero lo de adentro no es una bóveda.
+        var salt = VaultCrypto.NewSalt();
+        var key = KeyDerivation.DeriveKey(Pwd("clave-larga-123"), null, salt, Fast);
+        Directory.CreateDirectory(_dir);
+        File.WriteAllBytes(VaultPath, VaultCrypto.Encrypt(Encoding.UTF8.GetBytes(content), key, salt, Fast, usesKeyfile: false));
+
+        var ex = Assert.Throws<UrbiException>(() => VaultSession.Open(VaultPath, Pwd("clave-larga-123"), () => []));
+
+        Assert.Contains("dañado", ex.Message);
+        Assert.Contains("urbi.keys.bak", ex.Message);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_dir))
