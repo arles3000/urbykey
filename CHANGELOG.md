@@ -3,6 +3,11 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.8.3 - 2026-12-11
+
+- Se quita todo lo que tocaba la ventana (maximizar y color del borde). Vuelve el comportamiento estable de la 1.8.0.
+- Para centrarla: Windows Terminal > Configuración > Inicio > "Centrar al iniciar".
+
 ## 1.8.2 - 2026-12-11
 
 - Arreglo: en Windows Terminal la ventana se congelaba al intentar maximizarla. Ya no se toca su ventana.

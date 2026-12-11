@@ -16,7 +16,6 @@ public sealed class Interactive(AppConfig config)
         if (!Console.IsOutputRedirected)
         {
             Console.Title = AppInfo.Title;
-            ConsoleWindow.Maximize();
         }
         Theme.Apply(config.LightTheme);
         try
