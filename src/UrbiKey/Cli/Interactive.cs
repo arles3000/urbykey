@@ -44,15 +44,13 @@ public sealed class Interactive(AppConfig config)
         }
     }
 
-    private void ToggleTheme()
+    /// <summary>Pasa al siguiente color y lo guarda. La pantalla se vuelve a dibujar sola, sin pausa.</summary>
+    private void NextTheme()
     {
         var next = Theme.Next(config.ThemeName);
         config.ThemeName = next.Id;
         config.Save();
         Theme.Apply(next.Id);
-        var names = string.Join(" -> ", Theme.All.Select(t => t.Id == next.Id ? $"[{t.Label}]" : t.Label));
-        Console.WriteLine($"Fondo: {next.Label}. Presiona Ctrl+T otra vez para el siguiente.");
-        Console.WriteLine(names);
     }
 
     // ---------- primera vez ----------
@@ -226,10 +224,16 @@ public sealed class Interactive(AppConfig config)
             {
                 Console.WriteLine("  1. Escribe tu clave maestra.");
             }
-            Console.WriteLine("  (¿Dudas? Escribe ? y Enter para ver la guía)\n");
+            Console.WriteLine("  (¿Dudas? Escribe ? y Enter para ver la guía. Ctrl+T cambia el color de fondo)\n");
 
             UnlockGuard.WaitIfLocked(config);
-            var password = ConsoleIO.ReadSecret("Clave maestra: ");
+            var password = ConsoleIO.ReadSecret("Clave maestra: ", allowCtrlT: true);
+            if (password is [ConsoleIO.CtrlTMarker])
+            {
+                NextTheme();
+                attempt--; // cambiar el color no gasta un intento
+                continue;
+            }
             if (password.Length == 0)
             {
                 Console.WriteLine("No escribiste nada. Escribe tu clave maestra y presiona Enter.");
@@ -271,7 +275,7 @@ public sealed class Interactive(AppConfig config)
             Banner();
             var count = session.Data.Entries.Count;
             var totp = session.Data.TotpSecret is null ? "apagado" : "activo";
-            Console.WriteLine($"Bóveda abierta | {count} credencial(es) | código del celular: {totp}");
+            Console.WriteLine($"Bóveda abierta | {count} credencial(es) | código del celular: {totp} | fondo: {Theme.Current.Label}");
             if (session.Data.TotpSecret is not null && session.Data.RecoveryCodeHashes.Count <= 2)
             {
                 Console.WriteLine($"¡Ojo! Te quedan {session.Data.RecoveryCodeHashes.Count} códigos de rescate. Crea nuevos en la opción 4.");
@@ -373,8 +377,8 @@ public sealed class Interactive(AppConfig config)
                 Tools.MoveFiles(session, config);
                 return true;
             case CtrlT:
-                ToggleTheme();
-                return true;
+                NextTheme();
+                return false; // vuelve directo al menú, sin "Presiona Enter"
             case 'G':
             case '?':
                 Clear();

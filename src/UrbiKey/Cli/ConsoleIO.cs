@@ -5,8 +5,14 @@ namespace UrbiKey.Cli;
 
 public static class ConsoleIO
 {
-    /// <summary>Lee un secreto sin mostrarlo. Devuelve bytes UTF-8; el que llama los borra.</summary>
-    public static byte[] ReadSecret(string prompt)
+    /// <summary>Lo que devuelve ReadSecret cuando se presiona Ctrl+T (con allowCtrlT).</summary>
+    public const byte CtrlTMarker = 0x14;
+
+    /// <summary>
+    /// Lee un secreto sin mostrarlo. Devuelve bytes UTF-8; el que llama los borra.
+    /// Con allowCtrlT, Ctrl+T descarta lo escrito y devuelve [CtrlTMarker].
+    /// </summary>
+    public static byte[] ReadSecret(string prompt, bool allowCtrlT = false)
     {
         Console.Write(prompt);
         if (Console.IsInputRedirected)
@@ -35,6 +41,11 @@ public static class ConsoleIO
                         Console.Write("\b \b");
                     }
                     continue;
+                }
+                if (allowCtrlT && key.Key == ConsoleKey.T && key.Modifiers.HasFlag(ConsoleModifiers.Control))
+                {
+                    Console.WriteLine();
+                    return [CtrlTMarker];
                 }
                 if (char.IsControl(key.KeyChar))
                 {

@@ -3,6 +3,12 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.2 - 2026-12-11
+
+- Ctrl+T ya no se queda en "Presiona Enter": vuelve directo al menú, así se puede presionar varias veces seguidas.
+- Ctrl+T también funciona en la pantalla de la clave maestra (no gasta intento).
+- El menú muestra el fondo actual.
+
 ## 1.9.1 - 2026-12-11
 
 - El color de fondo ahora cambia con Ctrl+T. Una T sola ya no hace nada, para no cambiarlo sin querer.

@@ -526,11 +526,25 @@ public sealed class CliTests : IDisposable
         // Ctrl+T: crema (por defecto) -> azul -> gris
         const string CtrlT = "\u0014";
         var (_, first) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
-        Assert.Contains("Fondo: Azul niebla", first);
+        Assert.Contains("fondo: Azul niebla", first);
         Assert.Contains("\"themeName\": \"azul\"", File.ReadAllText(configPath));
 
         var (_, second) = Run("", Master, CurrentCode(secret), CtrlT, "", "0");
-        Assert.Contains("Fondo: Gris perla", second);
+        Assert.Contains("fondo: Gris perla", second);
+        Assert.Contains("\"themeName\": \"gris\"", File.ReadAllText(configPath));
+    }
+
+    [Fact]
+    public void Ctrl_T_at_password_changes_theme_without_spending_a_try()
+    {
+        var secret = CreateVaultWithTotp();
+        var configPath = Path.Combine(_home, "config.json");
+
+        var (exit, output) = Run("", "\u0014", "\u0014", Master, CurrentCode(secret), "0");
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("Intento 1 de 3", output);
+        Assert.Contains("fondo: Gris perla", output);
         Assert.Contains("\"themeName\": \"gris\"", File.ReadAllText(configPath));
     }
 
