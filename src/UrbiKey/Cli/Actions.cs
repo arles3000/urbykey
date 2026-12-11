@@ -550,7 +550,7 @@ public static class Actions
             var base32 = Base32.Encode(secret);
             if (!Console.IsOutputRedirected)
             {
-                Console.Clear();
+                Theme.Clear();
             }
             Console.WriteLine("Abre Google Authenticator o Microsoft Authenticator en tu celular.");
             Console.WriteLine("Toca '+' y elige 'Escanear código QR'. Apunta la cámara a este código:");
@@ -570,7 +570,7 @@ public static class Actions
                     var codes = ReplaceRecoveryCodes(session);
                     if (!Console.IsOutputRedirected)
                     {
-                        Console.Clear(); // quita el QR y la clave TOTP de la pantalla
+                        Theme.Clear(); // quita el QR y la clave TOTP de la pantalla
                     }
                     Console.WriteLine("Código del celular activado. Se pedirá cada vez que abras la bóveda.\n");
                     ShowRecoveryCodes(codes);
@@ -626,7 +626,7 @@ public static class Actions
         Console.ReadLine();
         if (!Console.IsOutputRedirected)
         {
-            Console.Clear(); // que no queden en pantalla
+            Theme.Clear(); // que no queden en pantalla
         }
     }
 

@@ -17,7 +17,7 @@ public sealed class Interactive(AppConfig config)
         {
             Console.Title = AppInfo.Title;
         }
-        Theme.Apply(config.LightTheme);
+        Theme.Apply(config.ThemeName);
         try
         {
             VaultSession? session = File.Exists(config.VaultPath) ? Welcome() : FirstTime();
@@ -43,10 +43,13 @@ public sealed class Interactive(AppConfig config)
 
     private void ToggleTheme()
     {
-        config.LightTheme = !config.LightTheme;
+        var next = Theme.Next(config.ThemeName);
+        config.ThemeName = next.Id;
         config.Save();
-        Theme.Apply(config.LightTheme);
-        Console.WriteLine(config.LightTheme ? "Tema claro: fondo blanco." : "Tema oscuro: fondo negro.");
+        Theme.Apply(next.Id);
+        var names = string.Join(" -> ", Theme.All.Select(t => t.Id == next.Id ? $"[{t.Label}]" : t.Label));
+        Console.WriteLine($"Fondo: {next.Label}. Presiona T otra vez para el siguiente.");
+        Console.WriteLine(names);
     }
 
     // ---------- primera vez ----------
@@ -287,7 +290,7 @@ public sealed class Interactive(AppConfig config)
                   8. Importar claves del navegador
                   9. Hacer un respaldo
                   M. Mover mis archivos
-                  T. Cambiar fondo (blanco / negro)
+                  T. Cambiar color de fondo
                   G. Guía: cómo funciona
                   0. Salir
                 """);
@@ -621,7 +624,7 @@ public sealed class Interactive(AppConfig config)
     {
         if (!Console.IsOutputRedirected)
         {
-            Console.Clear();
+            Theme.Clear();
         }
     }
 

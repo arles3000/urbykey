@@ -3,6 +3,12 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.0 - 2026-12-11
+
+- 6 colores de fondo: Crema (nuevo por defecto), Azul niebla, Gris perla, Verde salvia, Blanco y Oscuro.
+- La tecla T pasa al siguiente color y lo guarda en `config.json` (`themeName`).
+- Colores de 24 bits; el QR siempre sale negro sobre blanco para que el celular lo lea.
+
 ## 1.8.4 - 2026-12-11
 
 - Al maximizar Windows Terminal, la parte nueva de la ventana ya sale clara (vuelve OSC 11, sin tocar la ventana).

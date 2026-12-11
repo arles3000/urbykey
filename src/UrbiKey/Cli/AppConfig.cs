@@ -13,8 +13,8 @@ public sealed class AppConfig
     public string VaultPath { get; set; } = DefaultVaultPath;
     public string? KeyfilePath { get; set; }
 
-    /// <summary>Fondo blanco (true) o negro (false) en el menú guiado.</summary>
-    public bool LightTheme { get; set; } = true;
+    /// <summary>Tema del menú guiado: crema, azul, gris, verde, blanco u oscuro. La tecla T lo cambia.</summary>
+    public string ThemeName { get; set; } = "crema";
 
     /// <summary>Intentos fallidos seguidos al abrir. Ver UnlockGuard.</summary>
     public int FailedAttempts { get; set; }
