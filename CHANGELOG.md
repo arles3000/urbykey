@@ -3,6 +3,13 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.8.0 - 2026-12-11
+
+- Fondo blanco con letra negra al abrir con doble clic (tema claro, por defecto).
+- [T] en el menú cambia entre fondo blanco y negro; se guarda en `config.json`.
+- En tema claro, lo blanco del logo se pinta gris azulado para que se vea.
+- Al salir, la ventana vuelve a sus colores de antes.
+
 ## 1.7.0 - 2026-12-10
 
 - [9] Respaldo con un clic: copia la bóveda (y el archivo llave, juntos o en otro lugar) a una carpeta `Respaldo_fecha`. Comprueba la copia con SHA-256.

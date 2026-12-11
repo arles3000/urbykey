@@ -11,7 +11,7 @@ namespace UrbiKey.Cli;
 [SupportedOSPlatform("windows")]
 internal static partial class ConsoleLogo
 {
-    private const string Reset = "\u001b[0m";
+    private static string Reset => Theme.AnsiReset;
 
     public static void Print()
     {
@@ -54,8 +54,16 @@ internal static partial class ConsoleLogo
     private static string Fg(string hex) => $"\u001b[38;2;{Rgb(hex)}m";
     private static string Bg(string hex) => $"\u001b[48;2;{Rgb(hex)}m";
 
-    private static string Rgb(string hex) =>
-        $"{Convert.ToInt32(hex[..2], 16)};{Convert.ToInt32(hex[2..4], 16)};{Convert.ToInt32(hex[4..6], 16)}";
+    private static string Rgb(string hex)
+    {
+        int r = Convert.ToInt32(hex[..2], 16), g = Convert.ToInt32(hex[2..4], 16), b = Convert.ToInt32(hex[4..6], 16);
+        if (Theme.Light && Math.Min(r, Math.Min(g, b)) > 215)
+        {
+            // Con fondo blanco, lo blanco del conejo (oreja, cara) se pierde: lo paso a gris azulado.
+            (r, g, b) = (190, 208, 228);
+        }
+        return $"{r};{g};{b}";
+    }
 
     private static string?[,]? Load()
     {

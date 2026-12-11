@@ -17,21 +17,36 @@ public sealed class Interactive(AppConfig config)
         {
             Console.Title = AppInfo.Title;
         }
-
-        VaultSession? session = File.Exists(config.VaultPath) ? Welcome() : FirstTime();
-        if (session is null)
+        Theme.Apply(config.LightTheme);
+        try
         {
+            VaultSession? session = File.Exists(config.VaultPath) ? Welcome() : FirstTime();
+            if (session is null)
+            {
+                return 0;
+            }
+
+            using (session)
+            {
+                MainMenu(session);
+            }
+            Clear();
+            Console.WriteLine("Bóveda cerrada. ¡Hasta luego!");
+            Thread.Sleep(1200);
             return 0;
         }
-
-        using (session)
+        finally
         {
-            MainMenu(session);
+            Theme.Restore();
         }
-        Clear();
-        Console.WriteLine("Bóveda cerrada. ¡Hasta luego!");
-        Thread.Sleep(1200);
-        return 0;
+    }
+
+    private void ToggleTheme()
+    {
+        config.LightTheme = !config.LightTheme;
+        config.Save();
+        Theme.Apply(config.LightTheme);
+        Console.WriteLine(config.LightTheme ? "Tema claro: fondo blanco." : "Tema oscuro: fondo negro.");
     }
 
     // ---------- primera vez ----------
@@ -272,6 +287,7 @@ public sealed class Interactive(AppConfig config)
                   8. Importar claves del navegador
                   9. Hacer un respaldo
                   M. Mover mis archivos
+                  T. Cambiar fondo (blanco / negro)
                   G. Guía: cómo funciona
                   0. Salir
                 """);
@@ -349,6 +365,9 @@ public sealed class Interactive(AppConfig config)
                 return true;
             case 'M':
                 Tools.MoveFiles(session, config);
+                return true;
+            case 'T':
+                ToggleTheme();
                 return true;
             case 'G':
             case '?':

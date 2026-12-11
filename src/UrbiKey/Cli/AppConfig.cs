@@ -13,6 +13,9 @@ public sealed class AppConfig
     public string VaultPath { get; set; } = DefaultVaultPath;
     public string? KeyfilePath { get; set; }
 
+    /// <summary>Fondo blanco (true) o negro (false) en el menú guiado.</summary>
+    public bool LightTheme { get; set; } = true;
+
     /// <summary>Intentos fallidos seguidos al abrir. Ver UnlockGuard.</summary>
     public int FailedAttempts { get; set; }
     public DateTimeOffset? LastFailedAt { get; set; }

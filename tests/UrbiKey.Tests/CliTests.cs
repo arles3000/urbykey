@@ -513,6 +513,20 @@ public sealed class CliTests : IDisposable
         Assert.Contains("\"failedAttempts\": 0", File.ReadAllText(configPath));
     }
 
+    [Fact]
+    public void Menu_T_toggles_theme_and_saves_it()
+    {
+        var secret = CreateVaultWithTotp();
+        var configPath = Path.Combine(_home, "config.json");
+
+        Run("", Master, CurrentCode(secret), "T", "", "0");
+        Assert.Contains("\"lightTheme\": false", File.ReadAllText(configPath));
+
+        var (_, output) = Run("", Master, CurrentCode(secret), "T", "", "0");
+        Assert.Contains("Tema claro", output);
+        Assert.Contains("\"lightTheme\": true", File.ReadAllText(configPath));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_home))
