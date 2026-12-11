@@ -16,7 +16,6 @@ public sealed class Interactive(AppConfig config)
         if (!Console.IsOutputRedirected)
         {
             Console.Title = AppInfo.Title;
-            Thread.Sleep(150); // que Windows Terminal ponga el título antes de buscar la ventana
             ConsoleWindow.Maximize();
         }
         Theme.Apply(config.LightTheme);

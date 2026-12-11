@@ -3,6 +3,11 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.8.2 - 2026-12-11
+
+- Arreglo: en Windows Terminal la ventana se congelaba al intentar maximizarla. Ya no se toca su ventana.
+- Maximizar queda solo para la consola clásica. En Windows Terminal: Configuración > Inicio > Modo de inicio > Maximizado.
+
 ## 1.8.1 - 2026-12-11
 
 - La ventana se abre maximizada (consola clásica y Windows Terminal).
