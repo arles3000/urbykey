@@ -3,6 +3,11 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.8.1 - 2026-12-11
+
+- La ventana se abre maximizada (consola clásica y Windows Terminal).
+- En Windows Terminal, el borde negro de la ventana también queda claro.
+
 ## 1.8.0 - 2026-12-11
 
 - Fondo blanco con letra negra al abrir con doble clic (tema claro, por defecto).

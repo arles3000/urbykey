@@ -33,6 +33,8 @@ internal static class Theme
         }
         Console.BackgroundColor = light ? ConsoleColor.White : ConsoleColor.Black;
         Console.ForegroundColor = light ? ConsoleColor.Black : ConsoleColor.Gray;
+        // Windows Terminal: también pinta el borde de la ventana (OSC 11). La consola clásica lo ignora.
+        Console.Write(light ? "\u001b]11;rgb:f2/f2/f2\u001b\\" : "\u001b]111\u001b\\");
         Console.Clear();
     }
 
@@ -42,6 +44,7 @@ internal static class Theme
         {
             return;
         }
+        Console.Write("\u001b]111\u001b\\"); // borde con su color de siempre
         Console.ForegroundColor = _originalFg;
         Console.BackgroundColor = _originalBg;
     }
