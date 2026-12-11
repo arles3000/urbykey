@@ -189,6 +189,58 @@ doc.add_paragraph(
     "Esa llave nunca se guarda: se vuelve a calcular cada vez que abres."
 )
 
+doc.add_heading("¿Qué es AES-256-GCM?", level=1)
+doc.add_paragraph(
+    "AES-256-GCM es el método que cierra y abre la bóveda. Argon2id fabrica la llave; "
+    "AES-256-GCM usa esa llave para convertir tus datos en un texto ilegible, y para volverlos "
+    "a su forma original solo con la llave correcta."
+)
+doc.add_paragraph(
+    "AES (Advanced Encryption Standard) es el estándar de cifrado elegido en 2001 por el NIST "
+    "de Estados Unidos tras un concurso público mundial. Hoy lo usan bancos, gobiernos, "
+    "WhatsApp, las conexiones HTTPS y el cifrado de discos de Windows (BitLocker). "
+    "Los procesadores modernos lo traen incorporado, por eso es rápido."
+)
+doc.add_paragraph("Su nombre tiene tres partes:")
+bullet("AES: ", "el algoritmo que mezcla los datos con la llave, en bloques de 16 bytes y varias rondas.")
+bullet("256: ", "el tamaño de la llave en bits. Hay 2^256 llaves posibles, un número con 78 cifras. "
+       "Probarlas todas no es posible ni con todas las computadoras del mundo juntas.")
+bullet("GCM: ", "el modo de uso (Galois/Counter Mode). Además de cifrar, pone un sello de 16 bytes "
+       "que detecta cualquier cambio en el archivo.")
+
+doc.add_heading("El sello que detecta cambios", level=2)
+doc.add_paragraph(
+    "Cifrar solo esconde los datos. GCM además los firma. Al abrir, UrbiKey revisa el sello: "
+    "si alguien cambió un solo byte del archivo, el sello no coincide y la bóveda no abre. "
+    "Así nadie puede alterar tus claves a escondidas ni engañar al programa con un archivo falso."
+)
+doc.add_paragraph(
+    "UrbiKey también sella la cabecera del archivo (versión, ajustes de Argon2id, salt y nonce). "
+    "Si alguien la toca, por ejemplo para bajar la memoria de Argon2id y que sea más fácil de atacar, "
+    "el archivo tampoco abre."
+)
+
+doc.add_heading("El nonce: un número nuevo cada vez", level=2)
+doc.add_paragraph(
+    "Cada vez que guardas, UrbiKey elige al azar un nonce de 12 bytes, un número que se usa una "
+    "sola vez. Gracias a él, aunque guardes los mismos datos dos veces, el archivo cifrado sale "
+    "distinto. Repetir un nonce con la misma llave es el error más grave en GCM, por eso UrbiKey "
+    "nunca lo reutiliza."
+)
+
+table([
+    ["Pieza", "Tamaño", "Para qué sirve"],
+    ["Llave", "32 bytes (256 bits)", "Cierra y abre. Sale de Argon2id y nunca se guarda"],
+    ["Nonce", "12 bytes", "Hace que cada guardado sea distinto"],
+    ["Datos cifrados", "Variable", "Tus credenciales, ilegibles"],
+    ["Sello (tag)", "16 bytes", "Detecta cualquier cambio"],
+], widths=[Cm(3.5), Cm(4), Cm(9)])
+
+doc.add_paragraph(
+    "En resumen: Argon2id hace que adivinar tu clave sea muy caro, y AES-256-GCM hace que sin la "
+    "llave el archivo sea imposible de leer o de cambiar sin que se note."
+)
+
 doc.add_heading("Para quién es", level=1)
 doc.add_paragraph(
     "Para quien quiere tener el control de sus claves sin confiar en servicios de terceros: "
