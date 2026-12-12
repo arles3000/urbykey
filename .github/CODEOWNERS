@@ -1,0 +1,4 @@
+# Quién aprueba los cambios. Con la regla "Require review from Code Owners" activa en
+# GitHub (Settings > Rules), ningún Pull Request entra a main sin la aprobación de arles3000.
+
+* @arles3000
