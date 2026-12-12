@@ -28,22 +28,22 @@ public class ValidationTests
     }
 
     [Theory]
-    [InlineData("jorge@correo.com")]
-    [InlineData("j.urbano+trabajo@empresa.com.co")]
-    [InlineData(" jorge@correo.com ")]
+    [InlineData("maria@correo.com")]
+    [InlineData("m.lopez+trabajo@empresa.com.co")]
+    [InlineData(" maria@correo.com ")]
     public void Valid_emails(string input)
     {
         Assert.Equal(input.Trim(), Validation.NormalizeEmail(input));
     }
 
     [Theory]
-    [InlineData("jorge")]
-    [InlineData("jorge@")]
+    [InlineData("maria")]
+    [InlineData("maria@")]
     [InlineData("@correo.com")]
-    [InlineData("jorge@correo")]
-    [InlineData("jorge urbano@correo.com")]
-    [InlineData("jorge..u@correo.com")]
-    [InlineData("jorge@correo.c")]
+    [InlineData("maria@correo")]
+    [InlineData("maria lopez@correo.com")]
+    [InlineData("maria..l@correo.com")]
+    [InlineData("maria@correo.c")]
     public void Invalid_emails(string input)
     {
         Assert.Null(Validation.NormalizeEmail(input));

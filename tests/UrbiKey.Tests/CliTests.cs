@@ -52,7 +52,7 @@ public sealed class CliTests : IDisposable
         var secret = Totp.NewSecret();
         using var s = VaultSession.Create(VaultPath, Encoding.UTF8.GetBytes(Master), null, Fast);
         s.Data.TotpSecret = Base32.Encode(secret);
-        s.Data.Entries.Add(new Entry { Name = "correo", User = "jorge", Secret = "MiSecreto#1" });
+        s.Data.Entries.Add(new Entry { Name = "correo", User = "maria", Secret = "MiSecreto#1" });
         s.Save();
         return secret;
     }
@@ -60,7 +60,7 @@ public sealed class CliTests : IDisposable
     private void CreateVaultWithoutTotp()
     {
         using var s = VaultSession.Create(VaultPath, Encoding.UTF8.GetBytes(Master), null, Fast);
-        s.Data.Entries.Add(new Entry { Name = "correo", User = "jorge", Secret = "MiSecreto#1" });
+        s.Data.Entries.Add(new Entry { Name = "correo", User = "maria", Secret = "MiSecreto#1" });
         s.Save();
     }
 
@@ -140,7 +140,7 @@ public sealed class CliTests : IDisposable
 
         var (firstExit, firstOut) = Run("",
             "s", "1", sameFolderOption.ToString(), Master, Master, "",   // primera vez
-            "2", "correo", "", "jorge", "", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // nombre, usuario, correo, tipo, clave x2, web, notas, pausa
+            "2", "correo", "", "maria", "", "1", "MiSecreto#1", "MiSecreto#1", "", "", "", // nombre, usuario, correo, tipo, clave x2, web, notas, pausa
             "0");                                                          // salir
 
         Assert.Equal(0, firstExit);
@@ -297,7 +297,7 @@ public sealed class CliTests : IDisposable
         Assert.Null(s.Data.Find("correo"));
         var e = s.Data.Find("correo personal")!;
         Assert.Equal("MiSecreto#1", e.Secret);
-        Assert.Equal("jorge", e.User);
+        Assert.Equal("maria", e.User);
         Assert.Equal("https://mail.test/", e.Url);
         Assert.Null(e.Notes);
     }
@@ -309,7 +309,7 @@ public sealed class CliTests : IDisposable
 
         var (exit, output) = Run("", Master, CurrentCode(secret),
             "2", "github", "", "",
-            "jorge@", "jorge@correo.com",           // correo malo, luego bueno
+            "maria@", "maria@correo.com",           // correo malo, luego bueno
             "1", "Clave#1", "Clave#1",
             "no es web", "github.com",              // web mala, luego buena (sin https)
             "", "", "0");
@@ -319,7 +319,7 @@ public sealed class CliTests : IDisposable
         Assert.Contains("Esa página web no es válida", output);
         using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
         var e = s.Data.Find("github")!;
-        Assert.Equal("jorge@correo.com", e.Email);
+        Assert.Equal("maria@correo.com", e.Email);
         Assert.Equal("https://github.com/", e.Url);
     }
 
@@ -488,8 +488,8 @@ public sealed class CliTests : IDisposable
         var csv = Path.Combine(_home, "Chrome Passwords.csv");
         File.WriteAllText(csv,
             "name,url,username,password,note\n" +
-            "github.com,https://github.com/login,jorge@correo.com,Gh#Clave1,\n" +
-            "correo,https://mail.test,jorge,MiSecreto#1,repetida? no: otra url\n" +
+            "github.com,https://github.com/login,maria@correo.com,Gh#Clave1,\n" +
+            "correo,https://mail.test,maria,MiSecreto#1,repetida? no: otra url\n" +
             "\"Banco, S.A.\",https://banco.test,yo,\"con \"\"comillas\"\"\",\"línea1\nlínea2\"\n");
 
         var (exit, output) = Run("", Master, CurrentCode(secret), "8", $"\"{csv}\"", "s", "s", "", "0");
@@ -498,7 +498,7 @@ public sealed class CliTests : IDisposable
         Assert.Contains("Nuevas:            3", output);
         Assert.False(File.Exists(csv));
         using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(Master), () => []);
-        Assert.Equal("jorge@correo.com", s.Data.Find("github.com")!.Email);
+        Assert.Equal("maria@correo.com", s.Data.Find("github.com")!.Email);
         Assert.Equal("con \"comillas\"", s.Data.Find("Banco, S.A.")!.Secret);
         Assert.NotNull(s.Data.Find("correo (2)"));
         Assert.Equal("Navegador", s.Data.Find("github.com")!.Category);

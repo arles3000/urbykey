@@ -18,7 +18,7 @@ public sealed class VaultSessionTests : IDisposable
         var keyfile = KeyDerivation.NewKeyfile();
         using (var s = VaultSession.Create(VaultPath, Pwd("clave-larga-123"), (byte[])keyfile.Clone(), Fast))
         {
-            s.Data.Entries.Add(new Entry { Name = "correo", User = "jorge", Secret = "s3cr3t" });
+            s.Data.Entries.Add(new Entry { Name = "correo", User = "maria", Secret = "s3cr3t" });
             s.Save();
         }
 

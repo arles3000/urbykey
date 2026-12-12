@@ -58,18 +58,18 @@ public class ToolsLogicTests
     public void Firefox_csv_uses_host_as_name()
     {
         var entries = BrowserCsv.Parse(
-            "\"url\",\"username\",\"password\",\"httpRealm\"\r\n\"https://www.github.com\",\"jorge\",\"x1\",\"\"\r\n");
+            "\"url\",\"username\",\"password\",\"httpRealm\"\r\n\"https://www.github.com\",\"maria\",\"x1\",\"\"\r\n");
 
         var e = Assert.Single(entries);
         Assert.Equal("github.com", e.Name);
-        Assert.Equal("jorge", e.User);
+        Assert.Equal("maria", e.User);
         Assert.Null(e.Email);
     }
 
     [Fact]
     public void Csv_without_password_column_is_rejected()
     {
-        Assert.Throws<UrbiException>(() => BrowserCsv.Parse("nombre,apellido\nJorge,Urbano\n"));
+        Assert.Throws<UrbiException>(() => BrowserCsv.Parse("nombre,apellido\nMaria,Lopez\n"));
     }
 
     [Fact]

@@ -7,8 +7,8 @@ public class VaultDataTests
     private static VaultData Sample()
     {
         var data = new VaultData();
-        data.Entries.Add(new Entry { Name = "banco", User = "jorge", Url = "https://banco.test" });
-        data.Entries.Add(new Entry { Name = "correo", User = "jorge@mail.test" });
+        data.Entries.Add(new Entry { Name = "banco", User = "maria", Url = "https://banco.test" });
+        data.Entries.Add(new Entry { Name = "correo", User = "maria@mail.test" });
         data.Entries.Add(new Entry { Name = "github", Notes = "Cuenta de código" });
         data.Entries.Add(new Entry { Name = "azure", User = "admin" });
         return data;
@@ -43,7 +43,7 @@ public class VaultDataTests
 
     [Theory]
     [InlineData("COR", new[] { "correo" })]
-    [InlineData("jorge", new[] { "banco", "correo" })]
+    [InlineData("maria", new[] { "banco", "correo" })]
     [InlineData("codigo", new[] { "github" })] // sin tilde encuentra "código"
     [InlineData("banco.test", new[] { "banco" })]
     [InlineData("nada", new string[0])]
