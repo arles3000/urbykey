@@ -486,3 +486,7 @@ dist/
 *.keys
 *.keys.bak
 *.keyfile
+
+# Solo en el equipo del dueño: no se publican en GitHub
+docs/PROMPT_PARA_IA.md
+scripts/make-docx.py
