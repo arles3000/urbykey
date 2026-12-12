@@ -4,12 +4,11 @@ Eres un ingeniero senior de C#/.NET y seguridad. Vas a continuar el proyecto **U
 
 ## Qué es
 
-UrbiKey es una **bóveda local de credenciales para Windows**: una app de consola en C# / .NET 10 que guarda usuarios, claves y datos de acceso en un archivo cifrado. Es **100 % local**: sin red, sin servidores, sin servicios de terceros. El dueño (Jorge Urbano, desarrollador C#/.NET y TypeScript) la pidió así por seguridad. **No propongas servicios externos, nube ni gestores de terceros.**
+UrbiKey es una **bóveda local de credenciales para Windows**: una app de consola en C# / .NET 10 que guarda usuarios, claves y datos de acceso en un archivo cifrado. Es **100 % local**: sin red, sin servidores, sin servicios de terceros. El dueño (desarrollador C#/.NET y TypeScript) la pidió así por seguridad. **No propongas servicios externos, nube ni gestores de terceros.**
 
-- Ruta: `C:\Users\Europa\Documents\Trabajo\Personales\UrbiKey`
-- Repo git local (rama `master`), con un tag por versión (`v1.0.0` ... `v1.9.2`).
+- Repo: https://github.com/arles3000/urbykey (rama `main`, protegida: todo cambio entra por Pull Request aprobado por el dueño), con un tag por versión (`v1.0.0` ... `v1.9.4`).
 - Versión actual: **1.9.4**. Se cambia solo en `<Version>` de `src/UrbiKey/UrbiKey.csproj` y se anota en `CHANGELOG.md`.
-- Pruebas: 118 (xUnit), todas pasan.
+- Pruebas: 123 (xUnit), todas pasan.
 
 ## Cómo se usa
 
