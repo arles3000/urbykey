@@ -15,7 +15,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Las pruebas fallaron. No se publica.' }
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 
 if ($Aot) {
-    dotnet publish $project -c Release -o $dist -p:PublishAot=true -p:PublishSingleFile=false -p:EnableCompressionInSingleFile=false
+    # .NET llama a vcvarsall.bat de Visual Studio para hallar el enlazador de C++, y ese busca vswhere.exe en el PATH.
+    $oldPath = $env:PATH
+    $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+    if (Test-Path -LiteralPath (Join-Path $installer 'vswhere.exe')) { $env:PATH = "$installer;$env:PATH" }
+    try {
+        dotnet publish $project -c Release -o $dist -p:PublishAot=true -p:PublishSingleFile=false -p:EnableCompressionInSingleFile=false
+    } finally {
+        $env:PATH = $oldPath
+    }
 } else {
     dotnet publish $project -c Release -o $dist
 }

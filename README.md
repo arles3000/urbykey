@@ -82,6 +82,7 @@ El riesgo real es otro: que alguien **cambie** tu `.exe` por uno que robe la cla
 
 - `publish.ps1` guarda `dist\urbikey.exe.sha256`. Guarda esa huella aparte y compárala con `Get-FileHash urbikey.exe`.
 - `publish.ps1 -Aot` compila a código nativo, más difícil de leer (necesita la carga C++ de Visual Studio).
+  Los exe de GitHub se publican así desde la 1.9.6.
 
 ## Límites conocidos
 

@@ -3,6 +3,12 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.6 - 2026-12-12
+
+- El exe de GitHub se publica compilado a código nativo (AOT): es mucho más difícil de descompilar
+  y pesa menos (3,7 MB en vez de 10,9 MB). Se usa igual y abre las mismas bóvedas.
+- `publish.ps1 -Aot` encuentra solo las herramientas de C++ de Visual Studio.
+
 ## 1.9.5 - 2026-12-12
 
 - Aviso de nube: si la bóveda o el archivo llave quedan en una carpeta que se sincroniza
