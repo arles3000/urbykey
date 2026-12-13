@@ -146,9 +146,14 @@ public sealed class Interactive(AppConfig config)
     /// <summary>Paso 1: carpeta de la bóveda. Siempre termina en ...\UrbiKey.</summary>
     private static string ChooseVaultFolder()
     {
+        var suggested = AppConfig.DefaultDataDir;
+        // Si Documentos se sube a la nube, la sugerida ya es la carpeta de usuario (ver AppConfig.DefaultDataDir).
+        var suggestedLabel = AppConfig.DocumentsCloud is { } cloud && CloudFolders.ServiceFor(suggested) is null
+            ? $"En tu carpeta de usuario: {suggested}  <- recomendado (Documentos se sube a {cloud})"
+            : $"En Documentos: {suggested}  <- recomendado";
         var options = new List<(string Label, Func<string> Pick)>
         {
-            ($"En Documentos: {AppConfig.DefaultDataDir}  <- recomendado", () => AppConfig.DefaultDataDir),
+            (suggestedLabel, () => suggested),
             ("En otra carpeta que yo escribo", () => AskFolder("D:\\Respaldos", "salir")),
         };
         var folder = Choose("¿Dónde guardo la bóveda?", options, "Salir");
@@ -176,7 +181,10 @@ public sealed class Interactive(AppConfig config)
             var label = string.IsNullOrWhiteSpace(usb.VolumeLabel) ? usb.Name : $"{usb.Name} ({usb.VolumeLabel})";
             options.Add(($"En el USB {label}: {dir}  <- recomendado", () => dir));
         }
-        options.Add(($"En la misma carpeta de la bóveda: {vaultDir}  <- menos seguro", () => vaultDir));
+        var sameFolderNote = CloudFolders.ServiceFor(vaultDir) is { } vaultCloud
+            ? $"menos seguro: los dos se suben a {vaultCloud}"
+            : "menos seguro";
+        options.Add(($"En la misma carpeta de la bóveda: {vaultDir}  <- {sameFolderNote}", () => vaultDir));
         options.Add(("En otra carpeta que yo escribo", () => AskFolder("E:\\", "salir")));
         options.Add(("Sin archivo llave, solo clave maestra  <- no recomendado", () => null));
 
@@ -234,6 +242,11 @@ public sealed class Interactive(AppConfig config)
             try
             {
                 var folder = AppConfig.UrbiKeyFolder(path);
+                if (CloudFolders.ServiceFor(folder) is { } service
+                    && !ConsoleIO.Confirm($"Ojo: esa carpeta se sincroniza con {service}. Lo que guardes ahí se sube a la nube.\n¿Usarla igual?"))
+                {
+                    continue;
+                }
                 Console.WriteLine($"Se usará: {folder}");
                 return folder;
             }
@@ -266,6 +279,12 @@ public sealed class Interactive(AppConfig config)
                 Console.WriteLine("  1. Escribe tu clave maestra.");
             }
             Console.WriteLine("  (¿Dudas? Escribe ? y Enter para ver la guía. Ctrl+T cambia el color de fondo)\n");
+
+            if (config.KeyfilePath is { } keyfilePath && !File.Exists(keyfilePath) && TriedBackupKeyfile())
+            {
+                attempt--; // buscar el archivo llave no gasta un intento
+                continue;
+            }
 
             UnlockGuard.WaitIfLocked(config);
             var password = ConsoleIO.ReadSecret("Clave maestra: ", allowCtrlT: true);
@@ -306,6 +325,39 @@ public sealed class Interactive(AppConfig config)
         return null;
     }
 
+    /// <summary>
+    /// Falta el archivo llave. Enter = sigue (por si ya conectaste el USB). Una ruta = un respaldo de la llave,
+    /// que se usa solo esta vez: la configuración no cambia. Devuelve true si escribió una ruta.
+    /// </summary>
+    private bool TriedBackupKeyfile()
+    {
+        var answer = ConsoleIO.ReadOptional("Conecta el USB y presiona Enter, o escribe (o arrastra aquí) tu respaldo del archivo llave: ");
+        if (answer is null)
+        {
+            return false;
+        }
+        string path;
+        try
+        {
+            var given = answer.Trim('"');
+            path = Path.GetFullPath(Directory.Exists(given) ? Path.Combine(given, AppConfig.KeyfileFileName) : given);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            path = "";
+        }
+        if (!File.Exists(path))
+        {
+            Console.WriteLine("No encuentro ese archivo. Revisa la ruta.");
+            Pause();
+            return true;
+        }
+        config.UseForThisRun(null, path);
+        Console.WriteLine("Uso ese archivo llave solo esta vez. Si perdiste el USB, al entrar elige L. Archivo llave nuevo.");
+        Pause();
+        return true;
+    }
+
     // ---------- menú ----------
 
     private void MainMenu(VaultSession session)
@@ -320,6 +372,10 @@ public sealed class Interactive(AppConfig config)
             if (session.Data.TotpSecret is not null && session.Data.RecoveryCodeHashes.Count <= 2)
             {
                 Console.WriteLine($"¡Ojo! Te quedan {session.Data.RecoveryCodeHashes.Count} códigos de rescate. Crea nuevos en la opción 4.");
+            }
+            if (CloudFolders.Warning(session.Path, session.UsesKeyfile ? config.KeyfilePath : null) is { } cloudWarning)
+            {
+                Console.WriteLine(cloudWarning);
             }
             var top = session.Data.Ordered().Where(e => e.UseCount > 0).Take(3).ToList();
             if (top.Count > 0)
@@ -338,6 +394,7 @@ public sealed class Interactive(AppConfig config)
                   8. Importar claves del navegador
                   9. Hacer un respaldo
                   M. Mover mis archivos
+                  L. Archivo llave nuevo (si perdiste el USB)
                   Ctrl+T. Cambiar color de fondo
                   G. Guía: cómo funciona
                   0. Salir
@@ -413,6 +470,9 @@ public sealed class Interactive(AppConfig config)
                 return true;
             case 'M':
                 Tools.MoveFiles(session, config);
+                return true;
+            case 'L':
+                Tools.NewKeyfile(session, config);
                 return true;
             case CtrlT:
                 NextTheme();

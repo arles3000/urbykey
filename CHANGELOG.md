@@ -3,6 +3,20 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.5 - 2026-12-12
+
+- Aviso de nube: si la bóveda o el archivo llave quedan en una carpeta que se sincroniza
+  (OneDrive, Dropbox, Google Drive, iCloud), UrbiKey lo dice al elegir la carpeta (y pregunta si usarla igual),
+  en el menú principal y en `urbikey where`.
+- Primera vez: si Documentos se sube a OneDrive, la carpeta sugerida pasa a ser `C:\Users\<tú>\UrbiKey` (queda solo en este equipo).
+- Al cambiar la clave maestra, explica claro que los respaldos viejos siguen abriendo con la clave vieja
+  y ofrece hacer un respaldo nuevo en ese momento.
+- Nueva opción **L. Archivo llave nuevo**: si perdiste el USB o alguien pudo copiar la llave, crea una nueva,
+  vuelve a cifrar la bóveda con ella y comprueba que abre. La vieja deja de abrir la bóveda (los respaldos
+  viejos sí siguen abriendo con ella, y lo avisa). Pide la clave maestra para confirmar.
+- Si al abrir no está el archivo llave, puedes escribir dónde está tu respaldo de la llave: se usa solo esa vez.
+- Cambiar la clave maestra ya no deja la sesión a medias si no se pudo guardar.
+
 ## 1.9.4 - 2026-12-11
 
 - Toda lista numerada tiene "0. Volver": 0 o Enter solo vuelven al menú sin guardar nada

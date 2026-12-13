@@ -65,6 +65,9 @@ public static class Guia
                   archivo llave a un USB, con la fecha.
               [M] Mover mis archivos -> cambia de carpeta la
                   bóveda o el archivo llave sin perder nada.
+              [L] Archivo llave nuevo -> si perdiste el USB o
+                  alguien pudo copiar tu archivo llave. La
+                  llave vieja deja de abrir tu bóveda.
                  Si lo dejas quieto 5 minutos, en cualquier
                  pantalla, se cierra solo y borra la pantalla.
 
@@ -75,6 +78,10 @@ public static class Guia
                                           o archivo llave equivocado.
               "No encuentro el archivo
                llave"                  -> conecta el USB.
+              Perdí el USB            -> al abrir, escribe dónde
+                                          está tu respaldo del
+                                          archivo llave. Luego usa
+                                          [L] para crear uno nuevo.
               "Código incorrecto"      -> revisa la hora del celular.
               "Ese código ya se usó"   -> cada código del celular
                                           sirve una vez: espera el
@@ -93,6 +100,11 @@ public static class Guia
             ----------------------------------------------
               - Guarda copia de urbi.keys y del archivo llave,
                 cada uno en un lugar distinto.
+              - No los dejes en OneDrive, Dropbox o Google
+                Drive: se suben a la nube. UrbiKey te avisa.
+              - Si cambias la clave maestra, los respaldos
+                viejos siguen abriendo con la clave VIEJA:
+                haz uno nuevo y borra los viejos.
               - Si pierdes la clave maestra o el archivo llave,
                 NADIE puede recuperar tus claves. Ni siquiera tú.
               - Nunca compartas tu clave maestra.

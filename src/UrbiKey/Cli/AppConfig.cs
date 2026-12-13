@@ -43,11 +43,27 @@ public sealed class AppConfig
     public static string DefaultVaultPath => Path.Combine(HomeDir, VaultFileName);
     public static string DefaultKeyfilePath => Path.Combine(HomeDir, KeyfileFileName);
 
-    /// <summary>Carpeta sugerida para la primera vez: Documentos\UrbiKey (visible y fácil de respaldar).</summary>
-    public static string DefaultDataDir =>
-        Environment.GetEnvironmentVariable("URBIKEY_HOME") is { Length: > 0 }
-            ? Path.Combine(HomeDir, DataFolderName)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), DataFolderName);
+    /// <summary>
+    /// Carpeta sugerida para la primera vez: Documentos\UrbiKey (visible y fácil de respaldar).
+    /// Si Documentos se sube a la nube (OneDrive suele hacerlo), C:\Users\&lt;tú&gt;\UrbiKey, que queda solo en este equipo.
+    /// </summary>
+    public static string DefaultDataDir
+    {
+        get
+        {
+            if (Environment.GetEnvironmentVariable("URBIKEY_HOME") is { Length: > 0 })
+            {
+                return Path.Combine(HomeDir, DataFolderName);
+            }
+            return DocumentsCloud is null
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), DataFolderName)
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), DataFolderName);
+        }
+    }
+
+    /// <summary>Servicio de nube que sincroniza la carpeta Documentos (p. ej. "OneDrive"), o null si es local.</summary>
+    public static string? DocumentsCloud =>
+        CloudFolders.ServiceFor(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
 
     /// <summary>Siempre trabaja dentro de una carpeta UrbiKey: "D:\" -> "D:\UrbiKey". Si ya se llama así, la deja.</summary>
     public static string UrbiKeyFolder(string baseDir)
@@ -121,6 +137,9 @@ public sealed class AppConfig
             _keyfileForThisRun = keyfilePath;
         }
     }
+
+    /// <summary>El archivo llave actual pasa a ser el guardado, aunque haya venido solo para esta ejecución.</summary>
+    public void KeepKeyfilePath() => _keyfileForThisRun = null;
 
     /// <summary>Las rutas actuales pasan a ser las guardadas (al crear una bóveda).</summary>
     public void KeepCurrentPaths()

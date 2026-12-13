@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using UrbiKey.Crypto;
 using UrbiKey.Vault;
 
 namespace UrbiKey.Cli;
@@ -263,6 +264,168 @@ public static class Tools
         {
             Console.WriteLine("Ojo: quedó junto a la bóveda. Es menos seguro.");
         }
+    }
+
+    // ---------- archivo llave nuevo ----------
+
+    /// <summary>
+    /// Archivo llave nuevo, para cuando se pierde el USB o alguien pudo copiar la llave. Pide la clave maestra
+    /// (la llave AES sale de clave + archivo llave), vuelve a cifrar la bóveda y comprueba que abre con el archivo nuevo.
+    /// </summary>
+    public static void NewKeyfile(VaultSession session, AppConfig config)
+    {
+        if (!session.UsesKeyfile || config.KeyfilePath is not { } currentPath)
+        {
+            Console.WriteLine("Esta bóveda no usa archivo llave.");
+            return;
+        }
+        Console.WriteLine($"""
+            Archivo llave nuevo
+
+            Úsalo si perdiste el USB o crees que alguien copió tu archivo llave.
+            UrbiKey crea una llave nueva y vuelve a cifrar tu bóveda con ella:
+            la llave vieja deja de abrir tu bóveda.
+
+            Abriste con: {currentPath}
+
+            """);
+        if (!File.Exists(currentPath))
+        {
+            throw new UrbiException($"No encuentro el archivo llave con el que abriste ({currentPath}). Conéctalo y vuelve a intentar.");
+        }
+
+        var folder = ChooseDestination("¿Dónde guardo el archivo llave nuevo? (ideal un USB)");
+        var newPath = Path.Combine(folder, AppConfig.KeyfileFileName);
+        var replacesCurrent = string.Equals(Path.GetFullPath(newPath), Path.GetFullPath(currentPath), StringComparison.OrdinalIgnoreCase);
+        if (!replacesCurrent && File.Exists(newPath))
+        {
+            throw new UrbiException($"Ya hay un archivo llave en {newPath}. Puede ser de otra bóveda: no lo toco. Elige otra carpeta.");
+        }
+
+        var password = ConsoleIO.ReadSecret("Escribe tu clave maestra para confirmar (Enter = volver): ");
+        try
+        {
+            if (password.Length == 0)
+            {
+                throw new CancelledException();
+            }
+            ReplaceKeyfile(session, password, currentPath, newPath, replacesCurrent);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(password);
+        }
+
+        config.KeyfilePath = newPath;
+        config.KeepKeyfilePath(); // aunque hayas abierto con un respaldo de la llave, desde ahora se usa la nueva
+        config.Save();
+
+        Console.WriteLine($"""
+
+            Archivo llave nuevo listo: {newPath}
+            La llave vieja ya no abre tu bóveda.
+
+            ¡IMPORTANTE!
+              - Guarda una copia del archivo llave NUEVO en otro lugar. Si lo pierdes
+                y no tienes copia, nadie puede abrir tu bóveda.
+              - Tus respaldos viejos NO cambiaron: siguen abriendo con la llave VIEJA
+                y tu clave maestra. Si la llave vieja pudo caer en otras manos, borra
+                las carpetas de respaldo viejas (Respaldo_<fecha>).
+            """);
+        if (!replacesCurrent && File.Exists(currentPath))
+        {
+            Console.WriteLine($"  - El archivo llave viejo sigue en {currentPath}. Ya no abre tu bóveda: bórralo si no lo necesitas.");
+        }
+        Console.WriteLine();
+        OfferBackup(session, config);
+    }
+
+    /// <summary>Crea la llave nueva, vuelve a cifrar y comprueba. Si falla antes de que la bóveda use la nueva, no cambia nada.</summary>
+    private static void ReplaceKeyfile(VaultSession session, byte[] password, string currentPath, string newPath, bool replacesCurrent)
+    {
+        var current = KeyDerivation.LoadKeyfile(currentPath);
+        var fresh = KeyDerivation.NewKeyfile();
+        // En la misma ruta, la nueva se escribe aparte: la vieja se reemplaza solo cuando la bóveda ya usa la nueva.
+        var pending = replacesCurrent ? newPath + ".nuevo" : newPath;
+        try
+        {
+            if (!session.Matches(password, current))
+            {
+                throw new WrongCredentialsException("Esa no es tu clave maestra. No cambié nada.");
+            }
+            WriteVerified(pending, fresh);
+
+            Console.WriteLine("Guardando...");
+            try
+            {
+                session.ChangePassword(password, fresh, KdfParams.Default); // misma clave, llave nueva; borra el .bak viejo
+            }
+            catch
+            {
+                File.Delete(pending); // la bóveda sigue con la llave vieja
+                throw;
+            }
+
+            if (replacesCurrent)
+            {
+                PutInPlace(pending, newPath);
+            }
+            using (VaultSession.Open(session.Path, password, () => KeyDerivation.LoadKeyfile(newPath)))
+            {
+                // Abre con el archivo que quedó en disco.
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(current);
+            CryptographicOperations.ZeroMemory(fresh);
+        }
+    }
+
+    private static void WriteVerified(string path, byte[] content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllBytes(path, content);
+        var written = File.ReadAllBytes(path);
+        var same = written.AsSpan().SequenceEqual(content);
+        CryptographicOperations.ZeroMemory(written);
+        if (!same)
+        {
+            File.Delete(path);
+            throw new UrbiException("No pude escribir bien el archivo llave nuevo. No cambié nada.");
+        }
+    }
+
+    private static void PutInPlace(string pending, string finalPath)
+    {
+        try
+        {
+            File.Move(pending, finalPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UrbiException(
+                $"Tu bóveda ya usa el archivo llave nuevo, pero no pude ponerlo en {finalPath}. " +
+                $"Está en {pending}: cámbiale el nombre a {AppConfig.KeyfileFileName}. No lo borres.");
+        }
+    }
+
+    /// <summary>Después de cambiar la clave maestra o el archivo llave: ofrece el respaldo en ese momento.</summary>
+    internal static void OfferBackup(VaultSession session, AppConfig config)
+    {
+        if (ConsoleIO.Confirm("¿Hago el respaldo nuevo ahora?"))
+        {
+            try
+            {
+                Backup(session, config);
+                return;
+            }
+            catch (CancelledException)
+            {
+                // Lo ya cambiado queda; solo se canceló el respaldo.
+            }
+        }
+        Console.WriteLine("No hice el respaldo. Hazlo pronto con la opción 9 del menú.");
     }
 
     /// <summary>USB conectado u otra carpeta. Siempre termina en ...\UrbiKey.</summary>

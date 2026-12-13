@@ -605,7 +605,17 @@ public static class Actions
                 CryptographicOperations.ZeroMemory(keyfile);
             }
         }
-        Console.WriteLine("Clave maestra cambiada. Actualiza tus copias de respaldo.");
+        Console.WriteLine("""
+
+            Clave maestra cambiada.
+
+            ¡IMPORTANTE! Tus respaldos viejos NO cambiaron: siguen abriendo con la
+            clave maestra VIEJA (y el mismo archivo llave).
+            Si cambiaste la clave porque alguien pudo verla:
+              1. Haz un respaldo nuevo ahora.
+              2. Borra las carpetas de respaldo viejas (Respaldo_<fecha>).
+            """);
+        Tools.OfferBackup(session, config);
     }
 
     // ---------- código del celular ----------

@@ -110,17 +110,39 @@ public sealed class VaultSession : IDisposable
         }
     }
 
+    /// <summary>¿Esta clave maestra y este archivo llave dan la misma llave con la que está abierta la bóveda?</summary>
+    public bool Matches(byte[] password, byte[]? keyfile)
+    {
+        var key = KeyDerivation.DeriveKey(password, keyfile, _salt, _kdf);
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(key, _key);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
     /// <summary>Nueva clave maestra (y nuevo salt). Borra la copia .bak vieja.</summary>
     public void ChangePassword(byte[] newPassword, byte[]? keyfile, KdfParams kdf)
     {
         var salt = VaultCrypto.NewSalt();
         var key = KeyDerivation.DeriveKey(newPassword, keyfile, salt, kdf);
-        CryptographicOperations.ZeroMemory(_key);
-        _key = key;
-        _salt = salt;
-        _kdf = kdf;
-        UsesKeyfile = keyfile is not null;
-        Save();
+        var (oldKey, oldSalt, oldKdf, oldUsesKeyfile) = (_key, _salt, _kdf, UsesKeyfile);
+        (_key, _salt, _kdf, UsesKeyfile) = (key, salt, kdf, keyfile is not null);
+        try
+        {
+            Save();
+        }
+        catch
+        {
+            // No se guardó: el archivo sigue con la llave vieja, así que la sesión también vuelve a ella.
+            CryptographicOperations.ZeroMemory(key);
+            (_key, _salt, _kdf, UsesKeyfile) = (oldKey, oldSalt, oldKdf, oldUsesKeyfile);
+            throw;
+        }
+        CryptographicOperations.ZeroMemory(oldKey);
         AtomicFile.DeleteBackup(_path);
     }
 

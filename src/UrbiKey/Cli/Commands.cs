@@ -163,10 +163,13 @@ public sealed class Commands(CliArgs args)
     private int Where()
     {
         Console.WriteLine($"Configuración: {AppConfig.ConfigPath}");
-        Console.WriteLine($"Bóveda:        {_config.VaultPath} {(File.Exists(_config.VaultPath) ? "" : "(no existe)")}");
-        Console.WriteLine($"Archivo llave: {_config.KeyfilePath ?? "(no usa)"}");
+        Console.WriteLine($"Bóveda:        {_config.VaultPath} {(File.Exists(_config.VaultPath) ? "" : "(no existe)")}{CloudNote(_config.VaultPath)}");
+        Console.WriteLine($"Archivo llave: {_config.KeyfilePath ?? "(no usa)"}{CloudNote(_config.KeyfilePath)}");
         return 0;
     }
+
+    private static string CloudNote(string? path) =>
+        CloudFolders.ServiceFor(path) is { } service ? $"  <- ¡se sube a {service}!" : "";
 
     private static int Guide()
     {

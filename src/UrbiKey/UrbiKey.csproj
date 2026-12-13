@@ -9,7 +9,7 @@
     <AssemblyName>urbikey</AssemblyName>
     <RootNamespace>UrbiKey</RootNamespace>
     <!-- Versión única de la app: banner, título de la ventana y 'urbikey version' -->
-    <Version>1.9.4</Version>
+    <Version>1.9.5</Version>
     <!-- Ícono del .exe (explorador, barra de tareas). Se regenera con scripts\make-icon.ps1 -->
     <ApplicationIcon>Assets\urbikey.ico</ApplicationIcon>
     <Product>UrbiKey</Product>

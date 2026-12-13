@@ -691,6 +691,137 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Changing_master_password_warns_that_old_backups_still_open()
+    {
+        CreateVaultWithoutTotp();
+        const string NewMaster = "Nueva#Clave-123";
+
+        // 5 cambiar clave -> s -> nueva x2 -> n (respaldo después) -> pausa -> 0 salir
+        var (exit, output) = Run("", Master, "5", "s", NewMaster, NewMaster, "n", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("siguen abriendo con la", output);
+        Assert.Contains("No hice el respaldo", output);
+        using var s = VaultSession.Open(VaultPath, Encoding.UTF8.GetBytes(NewMaster), () => []);
+        Assert.NotNull(s.Data.Find("correo"));
+    }
+
+    [Fact]
+    public void Folder_in_OneDrive_asks_before_using_it()
+    {
+        var cloud = Path.Combine(_home, "nube");
+        var inCloud = Path.Combine(cloud, "Claves");
+
+        // primera vez: s -> 2 (otra carpeta) -> una dentro de OneDrive -> n (no usarla) -> Enter = salir -> pausa
+        var (exit, output) = RunWithEnv(new() { ["OneDrive"] = cloud }, "", "s", "2", inCloud, "n", "", "");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("se sincroniza con OneDrive", output);
+        Assert.Contains("No se creó la bóveda", output);
+        Assert.False(Directory.Exists(inCloud));
+    }
+
+    [Fact]
+    public void Menu_warns_when_the_vault_is_in_OneDrive()
+    {
+        CreateVaultWithoutTotp();
+
+        var (exit, output) = RunWithEnv(new() { ["OneDrive"] = _home }, "", Master, "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Tu bóveda está en una carpeta que se sube a OneDrive", output);
+    }
+
+    // ---------- archivo llave nuevo (L) ----------
+
+    private string GuidedDir => Path.Combine(_home, "UrbiKey");
+    private string GuidedVault => Path.Combine(GuidedDir, "urbi.keys");
+    private string GuidedKeyfile => Path.Combine(GuidedDir, "urbi.keyfile");
+
+    /// <summary>Primera vez guiada, con el archivo llave junto a la bóveda (_home\UrbiKey).</summary>
+    private void CreateGuidedVaultWithKeyfile()
+    {
+        var sameFolderOption = (UsbCount() + 1).ToString();
+        Assert.Equal(0, Run("", "s", "1", sameFolderOption, Master, Master, "", "0").Exit);
+        Assert.True(File.Exists(GuidedKeyfile));
+    }
+
+    [Fact]
+    public void New_keyfile_makes_the_old_one_useless()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var oldBytes = File.ReadAllBytes(GuidedKeyfile);
+        var usb2 = Path.Combine(_home, "usb2");
+
+        // L -> otra carpeta -> usb2 -> clave maestra -> n (respaldo después) -> pausa -> 0 salir
+        var (exit, output) = Run("", Master, "L", OtherFolderOption(), usb2, Master, "n", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Archivo llave nuevo listo", output);
+        Assert.Contains("siguen abriendo con la llave VIEJA", output);
+        var newKeyfile = Path.Combine(usb2, "UrbiKey", "urbi.keyfile");
+        using (VaultSession.Open(GuidedVault, Encoding.UTF8.GetBytes(Master), () => File.ReadAllBytes(newKeyfile)))
+        {
+            // abre con la nueva
+        }
+        Assert.Throws<WrongCredentialsException>(() =>
+            VaultSession.Open(GuidedVault, Encoding.UTF8.GetBytes(Master), () => oldBytes).Dispose());
+        Assert.Contains(newKeyfile, Run("where").Out); // la configuración ya apunta a la nueva
+    }
+
+    [Fact]
+    public void New_keyfile_in_the_same_place_replaces_the_old_file()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var oldBytes = File.ReadAllBytes(GuidedKeyfile);
+
+        var (exit, output) = Run("", Master, "L", OtherFolderOption(), GuidedDir, Master, "n", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Archivo llave nuevo listo", output);
+        Assert.False(File.ReadAllBytes(GuidedKeyfile).SequenceEqual(oldBytes));
+        Assert.False(File.Exists(GuidedKeyfile + ".nuevo"));
+        using (VaultSession.Open(GuidedVault, Encoding.UTF8.GetBytes(Master), () => File.ReadAllBytes(GuidedKeyfile)))
+        {
+            // abre con el archivo que quedó en la misma ruta
+        }
+    }
+
+    [Fact]
+    public void New_keyfile_with_wrong_master_password_changes_nothing()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var usb2 = Path.Combine(_home, "usb2");
+
+        var (exit, output) = Run("", Master, "L", OtherFolderOption(), usb2, "otra-clave-cualquiera", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Esa no es tu clave maestra", output);
+        Assert.False(File.Exists(Path.Combine(usb2, "UrbiKey", "urbi.keyfile")));
+        using (VaultSession.Open(GuidedVault, Encoding.UTF8.GetBytes(Master), () => File.ReadAllBytes(GuidedKeyfile)))
+        {
+            // la llave de siempre sigue abriendo
+        }
+    }
+
+    [Fact]
+    public void Missing_keyfile_can_be_replaced_by_a_backup_for_one_run()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var backup = Path.Combine(_home, "respaldo", "urbi.keyfile");
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        File.Move(GuidedKeyfile, backup);
+
+        // falta la llave -> ruta del respaldo -> pausa -> clave maestra -> 0 salir
+        var (exit, output) = Run("", backup, "", Master, "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Uso ese archivo llave solo esta vez", output);
+        Assert.Contains("Bóveda abierta", output);
+        Assert.Contains(GuidedKeyfile, Run("where").Out); // la configuración no cambió
+    }
+
+    [Fact]
     public void First_time_can_be_left_with_zero()
     {
         var (exit, output) = Run("", "s", "0");
