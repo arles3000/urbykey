@@ -14,7 +14,24 @@ Bóveda local de credenciales para Windows. Sin red, sin servicios externos.
 
 Sin la clave maestra **y** el archivo llave, `urbi.keys` no abre.
 
-## Instalar
+## Descargar
+
+Baja `urbikey.exe` del **[último release](https://github.com/arles3000/urbykey/releases/latest)**.
+Es un solo archivo y no necesita instalar .NET: ábrelo con doble clic.
+
+Antes de usarlo, comprueba que nadie lo cambió. En PowerShell, en la carpeta de la descarga:
+
+```powershell
+Get-FileHash .\urbikey.exe -Algorithm SHA256
+```
+
+Debe dar la huella que aparece en las notas del release.
+Con GitHub CLI también puedes usar `gh release verify-asset <versión> .\urbikey.exe -R arles3000/urbykey`.
+
+> Bájalo solo de esa página. Windows puede decir "Windows protegió su PC" porque el exe no está firmado:
+> usa "Más información → Ejecutar de todas formas" solo si la huella coincide.
+
+## Compilar desde el código
 
 ```powershell
 .\scripts\publish.ps1
@@ -22,6 +39,7 @@ Sin la clave maestra **y** el archivo llave, `urbi.keys` no abre.
 
 Crea `dist\urbikey.exe` (un solo archivo, no necesita .NET) y `dist\urbi.cmd` (atajo).
 Copia esa carpeta donde quieras y agrégala al PATH de tu usuario.
+Con `-Aot` sale igual que el del release (necesita la carga C++ de Visual Studio).
 
 ## Uso fácil: doble clic
 
