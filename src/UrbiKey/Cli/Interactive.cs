@@ -131,9 +131,18 @@ public sealed class Interactive(AppConfig config)
 
         try
         {
-            Console.WriteLine();
-            Console.WriteLine("Ya estás dentro. Desde el menú puedes guardar tu primera clave.");
-            Pause();
+            Console.WriteLine("""
+
+                Ya estás dentro. Desde el menú puedes guardar tu primera clave.
+
+                ¿Tienes muchas claves en Excel o en el navegador? Puedes cargarlas
+                desde un archivo CSV (también está en la opción 8 del menú).
+                """);
+            var answer = ConsoleIO.ReadOptional("Escribe C y Enter para cargarlas ahora, o solo Enter para ir al menú: ");
+            if (string.Equals(answer, "c", StringComparison.OrdinalIgnoreCase))
+            {
+                ImportRightAway(session);
+            }
         }
         catch
         {
@@ -141,6 +150,26 @@ public sealed class Interactive(AppConfig config)
             throw;
         }
         return session;
+    }
+
+    /// <summary>Primera vez: importar desde un CSV antes de ver el menú.</summary>
+    private static void ImportRightAway(VaultSession session)
+    {
+        Clear();
+        Banner();
+        try
+        {
+            Tools.ImportCsv(session);
+        }
+        catch (CancelledException)
+        {
+            return; // "0. Volver" o Enter: directo al menú
+        }
+        catch (UrbiException ex)
+        {
+            Console.WriteLine($"\nError: {ex.Message}");
+        }
+        Pause();
     }
 
     /// <summary>Paso 1: carpeta de la bóveda. Siempre termina en ...\UrbiKey.</summary>
@@ -391,7 +420,7 @@ public sealed class Interactive(AppConfig config)
                   5. Cambiar mi clave maestra
                   6. Revisar mis claves (débiles, repetidas, viejas)
                   7. Ver por grupo
-                  8. Importar claves del navegador
+                  8. Importar claves desde un archivo CSV (Excel o navegador)
                   9. Hacer un respaldo
                   M. Mover mis archivos
                   L. Archivo llave nuevo (si perdiste el USB)
@@ -463,7 +492,7 @@ public sealed class Interactive(AppConfig config)
                 BrowseByCategory(session);
                 return true;
             case '8':
-                Tools.ImportFromBrowser(session);
+                Tools.ImportCsv(session);
                 return true;
             case '9':
                 Tools.Backup(session, config);

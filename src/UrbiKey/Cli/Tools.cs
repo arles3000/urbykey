@@ -1,11 +1,12 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using System.Text;
 using UrbiKey.Crypto;
 using UrbiKey.Vault;
 
 namespace UrbiKey.Cli;
 
-/// <summary>Herramientas del menú: revisar, importar, respaldar y mover.</summary>
+/// <summary>Herramientas del menú: revisar, importar, respaldar, mover y archivo llave nuevo.</summary>
 [SupportedOSPlatform("windows")]
 public static class Tools
 {
@@ -47,25 +48,149 @@ public static class Tools
         }
     }
 
-    // ---------- importar del navegador ----------
+    // ---------- importar desde un archivo CSV ----------
 
-    public static void ImportFromBrowser(VaultSession session)
+    private const int MaxProblemsShown = 20;
+
+    /// <summary>
+    /// Importa la plantilla de UrbiKey o el CSV de un navegador. El archivo tiene las claves sin cifrar, así que
+    /// es todo o nada: si una fila tiene problemas no se importa nada; si se importa, el archivo se sobrescribe y se borra.
+    /// </summary>
+    public static void ImportCsv(VaultSession session)
     {
         Console.WriteLine("""
-            Importar claves del navegador
+            Importar claves desde un archivo CSV
 
-            Primero exporta tus claves a un archivo .csv:
+            Sirve tu plantilla de UrbiKey (llena en Excel) o el archivo que exportan
+            Chrome, Edge o Firefox con tus claves guardadas.
+
+            ¡OJO! Ese archivo tiene tus claves SIN cifrar. Cuando UrbiKey las importa,
+            lo BORRA POR COMPLETO: no va a la papelera y no se puede recuperar.
+
+            """);
+        var createTemplate = Interactive.Choose("¿Qué quieres hacer?", new List<(string, Func<bool>)>
+        {
+            ("Ya tengo el archivo: importarlo", () => false),
+            ("Crear la plantilla para llenarla en Excel", () => true),
+        });
+        if (createTemplate)
+        {
+            CreateTemplate(session);
+        }
+        else
+        {
+            ImportFile(session);
+        }
+    }
+
+    private static void CreateTemplate(VaultSession session)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(session.Path)!, CsvImport.TemplateFileName);
+        if (File.Exists(path))
+        {
+            throw new UrbiException($"Ya hay una plantilla en {path}. Ábrela con Excel, o bórrala si no la necesitas.");
+        }
+        File.WriteAllText(path, CsvImport.TemplateText(ListSeparator()), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Console.WriteLine($"""
+
+            Plantilla creada: {path}
+
+              1. Ábrela con Excel y escribe una credencial por fila.
+                 Obligatorias: nombre y clave. Opcionales: grupo, usuario, correo, web y notas.
+              2. Guárdala. Si Excel pregunta por el formato, deja el formato CSV.
+              3. Cierra Excel y vuelve aquí: opción 8 -> Ya tengo el archivo.
+            """);
+        if (CloudFolders.ServiceFor(path) is { } service)
+        {
+            Console.WriteLine($"\n¡Ojo! Esa carpeta se sube a {service}: lo que escribas en la plantilla se sube a la nube. Mueve la bóveda con la opción M.");
+        }
+    }
+
+    /// <summary>El separador de listas de Windows es el que usa Excel al guardar CSV (en español suele ser ';').</summary>
+    private static char ListSeparator()
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International");
+        return key?.GetValue("sList") is string { Length: 1 } s && s[0] is ';' or ',' ? s[0] : ',';
+    }
+
+    private static void ImportFile(VaultSession session)
+    {
+        Console.WriteLine("""
+
+            Si es del navegador, primero expórtalo:
               Chrome:  chrome://password-manager/settings  -> Exportar contraseñas
               Edge:    edge://wallet/passwords  -> ... -> Exportar contraseñas
               Firefox: about:logins  -> ... -> Exportar inicios de sesión
 
             """);
-        var raw = ConsoleIO.ReadOptional("Arrastra aquí el archivo .csv y presiona Enter (Enter solo = volver): ");
-        if (raw is null)
+        var path = AskCsvPath();
+
+        // Abierto solo para UrbiKey hasta el final: si Excel lo tiene abierto, se sabe ya, antes de importar nada.
+        using var stream = OpenForImport(path);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        CsvImportResult read;
+        try
         {
+            read = CsvImport.Parse(bytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+
+        var plan = PlanImport(session.Data, read);
+        if (plan.Problems.Count > 0)
+        {
+            ShowProblems(plan.Problems);
             return;
         }
-        var path = raw.Trim().Trim('"');
+
+        var name = Path.GetFileName(path);
+        Console.WriteLine($"\nEn {name} hay {read.Rows.Count} clave(s).");
+        Console.WriteLine($"  Nuevas:            {plan.Fresh.Count}");
+        Console.WriteLine($"  Ya las tienes:     {plan.AlreadyHave} (no se repiten)");
+        var cloud = CloudFolders.ServiceFor(path);
+        if (cloud is not null)
+        {
+            Console.WriteLine($"\n¡Ojo! Este archivo está en una carpeta que se sube a {cloud}. Aunque lo borre aquí,");
+            Console.WriteLine($"puede quedar una copia allá (papelera o versiones anteriores). Bórrala también en {cloud}.");
+        }
+        Console.WriteLine($"""
+
+            ¡ATENCIÓN! Al importar, {name} se BORRA POR COMPLETO.
+            No va a la papelera y no se puede recuperar.
+            """);
+        var answer = ConsoleIO.ReadOptional("Escribe BORRAR para importar y borrar el archivo (Enter = volver sin tocar nada): ");
+        if (!string.Equals(answer, "BORRAR", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("No importé nada y no toqué el archivo.");
+            return;
+        }
+
+        AddAndVerify(session, plan.Fresh);
+        var deleted = WipeAndDelete(stream, path);
+
+        Console.WriteLine($"\nImportadas: {plan.Fresh.Count}. Ya las tenías: {plan.AlreadyHave}.");
+        Console.WriteLine(deleted
+            ? $"{name} se sobrescribió y se borró."
+            : $"Tus claves ya están en la bóveda y el contenido de {name} se borró, pero no pude quitar el archivo. Bórralo tú: {path}");
+        Console.WriteLine("Si hiciste copias de ese archivo" + (cloud is null ? "" : $" o está en {cloud}") + ", bórralas también.");
+    }
+
+    private static string AskCsvPath()
+    {
+        var raw = ConsoleIO.ReadOptional("Arrastra aquí el archivo .csv y presiona Enter (Enter solo = volver): ")
+                  ?? throw new CancelledException();
+        string path;
+        try
+        {
+            path = Path.GetFullPath(raw.Trim('"'));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new UrbiException($"Esa ruta no es válida: {raw}");
+        }
         var info = new FileInfo(path);
         if (!info.Exists)
         {
@@ -75,34 +200,125 @@ public static class Tools
         {
             throw new UrbiException("El archivo es demasiado grande para ser un CSV de claves.");
         }
+        return path;
+    }
 
-        var found = BrowserCsv.Parse(File.ReadAllText(path));
-        var fresh = found.Where(f => !IsDuplicate(session.Data, f)).ToList();
-        Console.WriteLine($"\nEn el archivo hay {found.Count} clave(s).");
-        Console.WriteLine($"  Nuevas:            {fresh.Count}");
-        Console.WriteLine($"  Ya las tienes:     {found.Count - fresh.Count} (no se repiten)");
-
-        if (fresh.Count > 0 && ConsoleIO.Confirm($"\n¿Importar {fresh.Count} clave(s) al grupo 'Navegador'?"))
+    /// <summary>Solo para UrbiKey (ni lectura para otros), porque al final se sobrescribe y se borra.</summary>
+    private static FileStream OpenForImport(string path)
+    {
+        try
         {
-            foreach (var e in fresh)
-            {
-                e.Name = session.Data.UniqueName(e.Name);
-                session.Data.Entries.Add(e);
-            }
-            session.Data.Entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            session.Save();
-            Console.WriteLine($"Importadas: {fresh.Count}.");
+            return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
+        catch (UnauthorizedAccessException)
+        {
+            throw new UrbiException($"No puedo modificar {path} (¿es de solo lectura?). Como después debo borrarlo, no lo importo.");
+        }
+        catch (IOException)
+        {
+            throw new UrbiException("El archivo está abierto en otro programa (¿Excel?). Ciérralo y vuelve a intentar.");
+        }
+    }
 
-        Console.WriteLine($"\n¡Ojo! {info.Name} tiene tus claves SIN cifrar. Cualquiera puede leerlo.");
-        if (ConsoleIO.Confirm("¿Lo borro ahora? (no va a la papelera)"))
+    private sealed record ImportPlan(List<Entry> Fresh, int AlreadyHave, List<string> Problems);
+
+    /// <summary>Qué entra y qué no. En la plantilla, un nombre que ya existe con otros datos es un problema: no se pierde nada al borrar.</summary>
+    private static ImportPlan PlanImport(VaultData data, CsvImportResult read)
+    {
+        var fresh = new List<Entry>();
+        var alreadyHave = 0;
+        var problems = new List<string>(read.Problems);
+        foreach (var (row, entry) in read.Rows)
+        {
+            if (IsDuplicate(data, entry))
+            {
+                alreadyHave++;
+            }
+            else if (read.Format == CsvFormat.Template && data.Find(entry.Name) is not null)
+            {
+                problems.Add($"Fila {row} ({entry.Name}): ya tienes una credencial con ese nombre y otros datos. Cámbiale el nombre en el archivo.");
+            }
+            else
+            {
+                fresh.Add(entry);
+            }
+        }
+        return new ImportPlan(fresh, alreadyHave, problems);
+    }
+
+    private static void ShowProblems(List<string> problems)
+    {
+        Console.WriteLine("\nNo importé nada ni borré el archivo. Corrige esto en el archivo y vuelve a intentar:\n");
+        foreach (var problem in problems.Take(MaxProblemsShown))
+        {
+            Console.WriteLine($"  - {problem}");
+        }
+        if (problems.Count > MaxProblemsShown)
+        {
+            Console.WriteLine($"  ... y {problems.Count - MaxProblemsShown} más.");
+        }
+    }
+
+    /// <summary>Guarda y lee de nuevo el archivo de la bóveda: el CSV solo se borra si cada clave quedó guardada.</summary>
+    private static void AddAndVerify(VaultSession session, List<Entry> fresh)
+    {
+        if (fresh.Count == 0)
+        {
+            return;
+        }
+        foreach (var entry in fresh)
+        {
+            entry.Name = session.Data.UniqueName(entry.Name); // en la plantilla ya son únicos; en el navegador, (2), (3)...
+            session.Data.Entries.Add(entry);
+        }
+        session.Data.Entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        Console.WriteLine("Guardando...");
+        session.Save();
+
+        var saved = session.ReadSavedEntries();
+        var allThere = fresh.All(e => saved.Any(s =>
+            string.Equals(s.Name, e.Name, StringComparison.Ordinal) && string.Equals(s.Secret, e.Secret, StringComparison.Ordinal)));
+        if (!allThere)
+        {
+            throw new UrbiException("No pude comprobar que tus claves quedaron guardadas. No borré el archivo: vuelve a intentar.");
+        }
+    }
+
+    /// <summary>
+    /// Escribe datos al azar encima del contenido, lo baja al disco y borra el archivo (no va a la papelera).
+    /// Devuelve false si el contenido se borró pero el archivo no se pudo quitar.
+    /// </summary>
+    private static bool WipeAndDelete(FileStream stream, string path)
+    {
+        try
+        {
+            var length = stream.Length;
+            var buffer = new byte[64 * 1024];
+            stream.Position = 0;
+            for (long done = 0; done < length; done += buffer.Length)
+            {
+                var count = (int)Math.Min(buffer.Length, length - done);
+                RandomNumberGenerator.Fill(buffer.AsSpan(0, count));
+                stream.Write(buffer, 0, count);
+            }
+            stream.Flush(flushToDisk: true);
+        }
+        catch (IOException)
+        {
+            throw new UrbiException($"Tus claves ya están en la bóveda, pero no pude borrar el archivo. Bórralo tú ahora: {path}");
+        }
+        finally
+        {
+            stream.Dispose();
+        }
+        try
         {
             File.Delete(path);
-            Console.WriteLine("Archivo borrado.");
+            return true;
         }
-        else
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine("No lo borré. Bórralo tú cuanto antes.");
+            return false;
         }
     }
 

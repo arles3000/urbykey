@@ -110,6 +110,36 @@ public sealed class VaultSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Lee el archivo guardado con la llave de esta sesión y devuelve sus credenciales.
+    /// Sirve para comprobar que un guardado quedó bien antes de borrar algo que dependa de él.
+    /// </summary>
+    public List<Entry> ReadSavedEntries()
+    {
+        byte[] plaintext;
+        try
+        {
+            plaintext = VaultCrypto.Decrypt(File.ReadAllBytes(_path), _key);
+        }
+        catch (AuthenticationTagMismatchException)
+        {
+            throw new UrbiException("La bóveda guardada no abre con la llave de esta sesión.");
+        }
+        try
+        {
+            return JsonSerializer.Deserialize(plaintext, VaultJsonContext.Default.VaultData)?.Entries
+                   ?? throw new UrbiException("La bóveda guardada está vacía o dañada.");
+        }
+        catch (JsonException)
+        {
+            throw new UrbiException("La bóveda guardada está dañada.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
     /// <summary>¿Esta clave maestra y este archivo llave dan la misma llave con la que está abierta la bóveda?</summary>
     public bool Matches(byte[] password, byte[]? keyfile)
     {

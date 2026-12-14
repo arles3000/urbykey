@@ -482,7 +482,7 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void Menu_import_from_browser_csv_and_delete_it()
+    public void Menu_import_from_browser_csv_always_deletes_it()
     {
         var secret = CreateVaultWithTotp();
         var csv = Path.Combine(_home, "Chrome Passwords.csv");
@@ -492,7 +492,7 @@ public sealed class CliTests : IDisposable
             "correo,https://mail.test,maria,MiSecreto#1,repetida? no: otra url\n" +
             "\"Banco, S.A.\",https://banco.test,yo,\"con \"\"comillas\"\"\",\"línea1\nlínea2\"\n");
 
-        var (exit, output) = Run("", Master, CurrentCode(secret), "8", $"\"{csv}\"", "s", "s", "", "0");
+        var (exit, output) = Run("", Master, CurrentCode(secret), "8", "1", $"\"{csv}\"", "BORRAR", "", "0");
 
         Assert.Equal(0, exit);
         Assert.Contains("Nuevas:            3", output);
@@ -839,5 +839,151 @@ public sealed class CliTests : IDisposable
         {
             Directory.Delete(_home, recursive: true);
         }
+    }
+
+    // ---------- importar desde CSV (8) ----------
+
+    private const string TemplateCsv =
+        "nombre;grupo;usuario;correo;clave;web;notas\r\n" +
+        "banco;Bancos;maria;maria@correo.com;B4nco#Clave;banco.test;cuenta de ahorros\r\n" +
+        "vpn;Trabajo;mlopez;;V#pn 2026;;\r\n";
+
+    private string WriteCsv(string content, string name = "mis claves.csv")
+    {
+        Directory.CreateDirectory(_home); // en la primera vez todavía no existe
+        var path = Path.Combine(_home, name);
+        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return path;
+    }
+
+    private VaultSession OpenGuided() =>
+        VaultSession.Open(GuidedVault, Encoding.UTF8.GetBytes(Master), () => File.ReadAllBytes(GuidedKeyfile));
+
+    [Fact]
+    public void Template_csv_is_imported_then_wiped_and_deleted()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var csv = WriteCsv(TemplateCsv);
+
+        // 8 -> 1 (ya tengo el archivo) -> ruta -> BORRAR -> pausa -> 0 salir
+        var (exit, output) = Run("", Master, "8", "1", $"\"{csv}\"", "BORRAR", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("se BORRA POR COMPLETO", output);
+        Assert.Contains("Importadas: 2.", output);
+        Assert.Contains("se sobrescribió y se borró", output);
+        Assert.DoesNotContain("B4nco#Clave", output);
+        Assert.False(File.Exists(csv));
+        using var s = OpenGuided();
+        var banco = s.Data.Find("banco")!;
+        Assert.Equal("Bancos", banco.Category);
+        Assert.Equal("maria@correo.com", banco.Email);
+        Assert.Equal("https://banco.test/", banco.Url);
+        Assert.Equal("V#pn 2026", s.Data.Find("vpn")!.Secret);
+    }
+
+    [Fact]
+    public void Csv_with_problems_imports_nothing_and_keeps_the_file()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var csv = WriteCsv("nombre;correo;clave\r\nbanco;maria@@x;Secreta#1\r\nvpn;;\r\nwifi;;Secreta#3\r\n");
+        var before = File.ReadAllBytes(csv);
+
+        var (exit, output) = Run("", Master, "8", "1", $"\"{csv}\"", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No importé nada ni borré el archivo", output);
+        Assert.Contains("Fila 2 (banco): el correo", output);
+        Assert.Contains("Fila 3 (vpn): falta la clave.", output);
+        Assert.DoesNotContain("Secreta#", output);
+        Assert.Equal(before, File.ReadAllBytes(csv));
+        using var s = OpenGuided();
+        Assert.Empty(s.Data.Entries); // tampoco entró "wifi", que estaba bien
+    }
+
+    [Fact]
+    public void Not_typing_BORRAR_imports_nothing_and_keeps_the_file()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var csv = WriteCsv(TemplateCsv);
+        var before = File.ReadAllBytes(csv);
+
+        var (exit, output) = Run("", Master, "8", "1", $"\"{csv}\"", "s", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("No importé nada y no toqué el archivo.", output);
+        Assert.Equal(before, File.ReadAllBytes(csv));
+        using var s = OpenGuided();
+        Assert.Empty(s.Data.Entries);
+    }
+
+    [Fact]
+    public void Csv_open_in_another_program_is_not_imported()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var csv = WriteCsv(TemplateCsv);
+
+        string output;
+        using (new FileStream(csv, FileMode.Open, FileAccess.Read, FileShare.Read)) // como Excel con el archivo abierto
+        {
+            (_, output) = Run("", Master, "8", "1", $"\"{csv}\"", "", "0");
+        }
+
+        Assert.Contains("abierto en otro programa", output);
+        Assert.True(File.Exists(csv));
+        using var s = OpenGuided();
+        Assert.Empty(s.Data.Entries);
+    }
+
+    [Fact]
+    public void Template_name_that_exists_with_other_data_is_a_problem()
+    {
+        CreateGuidedVaultWithKeyfile();
+        Assert.Equal(0, Run("", Master, "8", "1", $"\"{WriteCsv(TemplateCsv)}\"", "BORRAR", "", "0").Exit);
+        var again = WriteCsv("nombre;clave\r\nbanco;Otra#Clave\r\nvpn;V#pn 2026\r\n", "otra vez.csv");
+
+        var (_, output) = Run("", Master, "8", "1", $"\"{again}\"", "", "0");
+
+        Assert.Contains("Fila 2 (banco): ya tienes una credencial con ese nombre y otros datos.", output);
+        Assert.True(File.Exists(again));
+        using var s = OpenGuided();
+        Assert.Equal("B4nco#Clave", s.Data.Find("banco")!.Secret);
+    }
+
+    [Fact]
+    public void Template_is_created_next_to_the_vault_and_never_overwritten()
+    {
+        CreateGuidedVaultWithKeyfile();
+        var template = Path.Combine(GuidedDir, "plantilla_urbikey.csv");
+
+        var (exit, output) = Run("", Master, "8", "2", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Plantilla creada", output);
+        var bytes = File.ReadAllBytes(template);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]); // UTF-8 con BOM: Excel lee bien las tildes
+        Assert.Matches("^nombre[;,]grupo[;,]usuario[;,]correo[;,]clave[;,]web[;,]notas\r\n$", Encoding.UTF8.GetString(bytes[3..]));
+
+        File.AppendAllText(template, "banco;B4nco#Clave\r\n");
+        var (_, again) = Run("", Master, "8", "2", "", "0");
+        Assert.Contains("Ya hay una plantilla", again);
+        Assert.Contains("B4nco#Clave", File.ReadAllText(template));
+    }
+
+    [Fact]
+    public void First_time_offers_to_import_a_csv()
+    {
+        var csv = WriteCsv(TemplateCsv);
+        var sameFolderOption = (UsbCount() + 1).ToString();
+
+        // primera vez guiada -> C (cargar desde CSV) -> 1 -> ruta -> BORRAR -> pausa -> 0 salir
+        var (exit, output) = Run("", "s", "1", sameFolderOption, Master, Master, "c", "1", $"\"{csv}\"", "BORRAR", "", "0");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Puedes cargarlas", output);
+        Assert.Contains("Importadas: 2.", output);
+        Assert.False(File.Exists(csv));
+        using var s = OpenGuided();
+        Assert.Equal(2, s.Data.Entries.Count);
     }
 }

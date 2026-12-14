@@ -68,7 +68,7 @@ public sealed class VaultData
         }
     }
 
-    private static string Normalize(string? s)
+    internal static string Normalize(string? s)
     {
         if (string.IsNullOrEmpty(s))
         {

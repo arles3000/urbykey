@@ -3,6 +3,19 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.7 - 2026-12-13
+
+- La opción 8 ahora es **Importar claves desde un archivo CSV**: sirve la plantilla de UrbiKey
+  (nombre, grupo, usuario, correo, clave, web, notas), que se crea desde la misma opción para llenarla en Excel,
+  o el archivo que exportan Chrome, Edge y Firefox. También se ofrece al final de la primera vez.
+- Todo o nada: si una fila tiene un problema (falta el nombre o la clave, correo o web mal escritos, nombre repetido,
+  o un nombre que ya existe con otros datos), dice qué fila es (sin mostrar la clave) y no importa ni borra nada.
+- Antes de importar avisa que el archivo se borrará y pide escribir BORRAR. Guarda la bóveda, comprueba en el
+  disco que cada clave quedó adentro y recién ahí sobrescribe el CSV y lo borra (no va a la papelera).
+  Antes el borrado era opcional.
+- Acepta `,` o `;` y el CSV de Excel en UTF-8 o en ANSI (las tildes salen bien). Si el archivo está abierto
+  en Excel o se sube a la nube, lo avisa.
+
 ## 1.9.6 - 2026-12-12
 
 - El exe de GitHub se publica compilado a código nativo (AOT): es mucho más difícil de descompilar

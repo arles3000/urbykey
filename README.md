@@ -47,6 +47,9 @@ Haz doble clic en `urbikey.exe`.
 
 - **Primera vez:** te guía en 2 pasos (archivo llave y clave maestra). Si hay un USB conectado, lo ofrece primero.
 - **Día a día:** pide la clave maestra (y el código del celular si lo activaste) y abre un menú numerado.
+- **Muchas claves de una vez:** la opción 8 (y el final de la primera vez) importa un CSV: la plantilla de UrbiKey
+  llena en Excel o el archivo que exportan Chrome, Edge o Firefox. Si una fila tiene un problema no importa nada;
+  si importa, **sobrescribe y borra el CSV**, porque tiene las claves sin cifrar.
 - En la clave maestra, escribe `?` para ver la guía.
 - El menú se cierra solo tras 5 minutos sin uso.
 

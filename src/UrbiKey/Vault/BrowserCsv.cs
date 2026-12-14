@@ -14,9 +14,9 @@ public static class BrowserCsv
     private static readonly string[] PassCols = ["password", "login_password"];
     private static readonly string[] NoteCols = ["note", "notes", "comments"];
 
-    public static List<Entry> Parse(string text)
+    public static List<Entry> Parse(string text, char separator = ',')
     {
-        var rows = ReadRows(text.TrimStart('\uFEFF'));
+        var rows = ReadRows(text.TrimStart('\uFEFF'), separator);
         if (rows.Count == 0)
         {
             throw new UrbiException("El archivo está vacío.");
@@ -80,8 +80,8 @@ public static class BrowserCsv
             ? (u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host)
             : null;
 
-    /// <summary>CSV con comillas, comas y saltos de línea dentro de comillas.</summary>
-    public static List<List<string>> ReadRows(string text)
+    /// <summary>CSV con comillas, separador (',' o ';') y saltos de línea dentro de comillas.</summary>
+    public static List<List<string>> ReadRows(string text, char separator = ',')
     {
         var rows = new List<List<string>>();
         var row = new List<string>();
@@ -114,7 +114,7 @@ public static class BrowserCsv
                 case '"':
                     quoted = true;
                     break;
-                case ',':
+                case var sep when sep == separator:
                     row.Add(field.ToString());
                     field.Clear();
                     break;

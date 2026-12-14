@@ -58,9 +58,11 @@ public static class Guia
               [6] Revisar mis claves -> avisa de claves débiles,
                   repetidas o de más de 180 días.
               [7] Ver por grupo.
-              [8] Importar del navegador -> trae las claves de
-                  Chrome, Edge o Firefox (archivo .csv). Luego
-                  borra ese archivo: no está cifrado.
+              [8] Importar desde un CSV -> carga muchas claves
+                  de una vez: de la plantilla de UrbiKey (la
+                  llenas en Excel) o del navegador (Chrome, Edge,
+                  Firefox). Al importar, BORRA el archivo por
+                  completo: tiene tus claves sin cifrar.
               [9] Hacer un respaldo -> copia la bóveda y el
                   archivo llave a un USB, con la fecha.
               [M] Mover mis archivos -> cambia de carpeta la
@@ -90,6 +92,13 @@ public static class Guia
                                           celular, escribe un código
                                           de rescate (los de papel).
                                           Cada uno sirve una vez.
+              "No importé nada"        -> el CSV tiene filas con
+                                          problemas (te dice cuáles).
+                                          Corrígelas y vuelve a
+                                          intentar: el archivo no
+                                          se tocó.
+              "Está abierto en otro
+               programa"               -> cierra Excel y reintenta.
               Fallé varias veces       -> no se borra nada. Cada
                                           fallo hace esperar más
                                           (5 s, 10 s, 20 s... hasta
@@ -102,6 +111,9 @@ public static class Guia
                 cada uno en un lugar distinto.
               - No los dejes en OneDrive, Dropbox o Google
                 Drive: se suben a la nube. UrbiKey te avisa.
+              - Un archivo CSV con claves no está cifrado.
+                Créalo fuera de la nube, cierra Excel antes de
+                importar y borra cualquier copia que hayas hecho.
               - Si cambias la clave maestra, los respaldos
                 viejos siguen abriendo con la clave VIEJA:
                 haz uno nuevo y borra los viejos.
