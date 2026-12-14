@@ -29,10 +29,19 @@ internal static partial class Theme
 
     public const string DefaultId = "crema";
 
+    // Repetir el OSC 10/11 al arrancar: primero a los 300 ms y luego cada 600 ms, 8 veces (~4,5 s en total).
+    private const int ResendFirstMs = 300;
+    private const int ResendEveryMs = 600;
+    private const int ResendTimes = 8;
+
+    private static readonly Lock Gate = new();
     private static ConsoleColor _originalFg;
     private static ConsoleColor _originalBg;
     private static bool _saved;
     private static bool _vt;
+    private static bool _active; // entre Apply y Restore: solo ahí se piden los colores a la terminal
+    private static Timer? _resend;
+    private static int _resendsLeft;
 
     public static ThemeColors Current { get; private set; } = All[0];
 
@@ -55,7 +64,10 @@ internal static partial class Theme
 
     public static void Apply(string? id)
     {
-        Current = Find(id);
+        lock (Gate)
+        {
+            Current = Find(id);
+        }
         if (Console.IsOutputRedirected)
         {
             return;
@@ -68,19 +80,21 @@ internal static partial class Theme
             _vt = EnableVirtualTerminal();
         }
 
-        if (_vt)
-        {
-            // OSC 10/11: letra y fondo "por defecto" de Windows Terminal, así al maximizar todo sale del mismo color.
-            Console.Write($"\u001b]10;{OscRgb(Current.Text)}\u001b\\\u001b]11;{OscRgb(Current.Background)}\u001b\\");
-            Console.Write(AnsiReset);
-        }
-        else
+        if (!_vt)
         {
             // Consola sin colores ANSI: lo más parecido con los 16 colores clásicos.
             Console.BackgroundColor = Current.IsLight ? ConsoleColor.White : ConsoleColor.Black;
             Console.ForegroundColor = Current.IsLight ? ConsoleColor.Black : ConsoleColor.Gray;
+            Clear();
+            return;
         }
-        Clear();
+
+        lock (Gate)
+        {
+            _active = true;
+        }
+        Clear(); // también pide los colores por defecto (OSC 10/11)
+        ResendForAWhile();
     }
 
     /// <summary>Borra la pantalla pintándola con el fondo del tema.</summary>
@@ -90,13 +104,16 @@ internal static partial class Theme
         {
             return;
         }
-        if (_vt)
-        {
-            Console.Write($"{AnsiReset}\u001b[2J\u001b[3J\u001b[H");
-        }
-        else
+        if (!_vt)
         {
             Console.Clear();
+            return;
+        }
+        lock (Gate)
+        {
+            // Cada pantalla nueva vuelve a pedir el fondo por defecto: si Windows Terminal volvió a los colores
+            // de su perfil, el área nueva al maximizar y el borde quedan otra vez del color del tema.
+            Console.Write($"{(_active ? DefaultColors : "")}{AnsiReset}\u001b[2J\u001b[3J\u001b[H");
         }
     }
 
@@ -106,12 +123,59 @@ internal static partial class Theme
         {
             return;
         }
+        lock (Gate)
+        {
+            _active = false;
+            _resend?.Dispose();
+            _resend = null;
+        }
         if (_vt)
         {
             Console.Write("\u001b[0m\u001b]110\u001b\\\u001b]111\u001b\\");
         }
         Console.ForegroundColor = _originalFg;
         Console.BackgroundColor = _originalBg;
+    }
+
+    /// <summary>OSC 10/11: letra y fondo "por defecto" de Windows Terminal (el área nueva al maximizar y el borde).</summary>
+    private static string DefaultColors =>
+        $"\u001b]10;{OscRgb(Current.Text)}\u001b\\\u001b]11;{OscRgb(Current.Background)}\u001b\\";
+
+    /// <summary>
+    /// Al abrir urbikey.exe directo (acceso directo o doble clic), Windows le pasa la consola a Windows Terminal,
+    /// y este aplica los colores de su perfil un momento después. El exe AOT arranca antes de eso y Windows
+    /// Terminal pisaba el fondo pedido: al maximizar, lo de abajo salía negro. Por eso el pedido se repite unos
+    /// segundos. Solo escribe texto: no mueve ni cambia el tamaño de la ventana.
+    /// </summary>
+    private static void ResendForAWhile()
+    {
+        lock (Gate)
+        {
+            _resendsLeft = ResendTimes;
+            _resend ??= new Timer(_ => Resend());
+            _resend.Change(ResendFirstMs, ResendEveryMs);
+        }
+    }
+
+    private static void Resend()
+    {
+        lock (Gate)
+        {
+            if (!_active || _resendsLeft <= 0)
+            {
+                _resend?.Change(Timeout.Infinite, Timeout.Infinite);
+                return;
+            }
+            _resendsLeft--;
+            try
+            {
+                Console.Write(DefaultColors);
+            }
+            catch (IOException)
+            {
+                _resendsLeft = 0; // la consola se cerró: no hay a quién pedirle colores
+            }
+        }
     }
 
     private static string Rgb(string hex) =>

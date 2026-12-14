@@ -3,6 +3,13 @@
 La versión se cambia solo en `src/UrbiKey/UrbiKey.csproj` (`<Version>`).
 Sale en el banner, en el título de la ventana y con `urbikey version`.
 
+## 1.9.8 - 2026-12-14
+
+- Arreglo: al abrir UrbiKey con el acceso directo o con doble clic y maximizar, la parte de abajo y el borde
+  derecho salían negros. Pasaba desde la 1.9.6: el exe AOT arranca antes de que Windows Terminal termine de
+  preparar la ventana, y este pisaba el color de fondo pedido. Ahora el color se vuelve a pedir durante los
+  primeros segundos y en cada pantalla nueva. No se toca la ventana.
+
 ## 1.9.7 - 2026-12-13
 
 - La opción 8 ahora es **Importar claves desde un archivo CSV**: sirve la plantilla de UrbiKey
